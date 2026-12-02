@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent
+协作该“互相调用”还是“开放成共享 Tool、互不调用”：探索现状速读版</title>
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --surface-muted: #f3f2ee;
+      --text: #1c1e21;
+      --text-secondary: #575b62;
+      --border: #e3e1dc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f0ec;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    html[data-theme="dark"] {
+      --bg: #121417;
+      --surface: #191c20;
+      --surface-muted: #21252b;
+      --text: #e6e8eb;
+      --text-secondary: #9ca3af;
+      --border: #2d323a;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --code-bg: #23272e;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                   "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.82;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .edition-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .edition-tabs a, .edition-tabs span {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .edition-tabs span.current {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+      font-weight: 600;
+    }
+    .edition-tabs a:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface) 60%, transparent);
+    }
+    .fidelity-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .topbar button, .drawer-actions button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .topbar button:hover, .drawer-actions button:hover {
+      border-color: var(--accent);
+      background: var(--surface-muted);
+    }
+    .page-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 88px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 48px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .page-shell {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .toc-sidebar {
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+    .toc-sidebar {
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      padding-right: 8px;
+      font-size: 13.5px;
+      border-right: 1px solid var(--border);
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .toc-list li {
+      margin: 3px 0;
+    }
+    .toc-list li.toc-h3 {
+      padding-left: 14px;
+      font-size: 12.8px;
+    }
+    .toc-list a {
+      display: block;
+      padding: 4px 8px;
+      border-radius: 5px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      line-height: 1.45;
+      transition: color 0.15s, background 0.15s;
+    }
+    .toc-list a:hover {
+      color: var(--text);
+      background: var(--surface-muted);
+    }
+    .toc-list a.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+    main.article-body {
+      max-width: 780px;
+      width: 100%;
+    }
+    main.article-body > h1:first-child {
+      font-size: 28px;
+      line-height: 1.35;
+      margin: 0 0 20px;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.4;
+      margin: 42px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 74px;
+    }
+    h3 {
+      font-size: 17.5px;
+      line-height: 1.45;
+      margin: 26px 0 10px;
+      scroll-margin-top: 74px;
+    }
+    h4 {
+      font-size: 15.5px;
+      margin: 20px 0 8px;
+    }
+    p {
+      margin: 0 0 16px;
+    }
+    ul, ol {
+      margin: 0 0 18px;
+      padding-left: 22px;
+    }
+    li {
+      margin: 6px 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 16px 0 22px;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+    }
+    blockquote, .note, .tip, .important, .warning, .caution {
+      margin: 18px 0 24px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      box-shadow: var(--shadow);
+    }
+    blockquote p:last-child, .note p:last-child, .tip p:last-child,
+    .important p:last-child, .warning p:last-child {
+      margin-bottom: 0;
+    }
+    .note .title, .tip .title, .important .title, .warning .title, .caution .title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 34px 0;
+    }
+    figure.landscape-diagram {
+      margin: 22px 0 26px;
+      padding: 20px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      text-align: center;
+    }
+    .table-wrap {
+      margin: 18px 0 26px;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--surface-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    .drawer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin: 12px 0 16px;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .drawer-actions {
+      display: flex;
+      gap: 8px;
+    }
+    details.evidence-drawer, main.article-body details {
+      margin: 12px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 74px;
+    }
+    details > summary {
+      padding: 12px 16px;
+      font-weight: 600;
+      font-size: 15.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::after {
+      content: "展开详情 +";
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    details[open] > summary::after {
+      content: "收起 −";
+      color: var(--text-secondary);
+    }
+    .drawer-body {
+      padding: 14px 18px 6px;
+    }
+    @media print {
+      .topbar, .toc-sidebar, .drawer-toolbar { display: none; }
+      .page-shell { display: block; padding: 0; }
+      details { open: true; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-meta">
+      <nav class="edition-tabs" aria-label="版本切换"><span class="current">📖 产品经理速读版</span><a href="full-research.html">🔬 查看完整研究版 →</a></nav>
+      <span class="fidelity-badge">同源阅读版 · 与 Markdown 逐字一致</span>
+      <span>源：<code>pm-brief.md</code></span>
+    </div>
+    <div class="topbar-right">
+      <span>2026-11-19 13:32</span>
+      <button type="button" onclick="toggleTheme()" id="theme-btn">切换深色阅读</button>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <aside class="toc-sidebar" aria-label="目录导航">
+      <div class="toc-title">本页目录</div>
+      <ul class="toc-list" id="toc-list">
+        <li class="toc-h2"><a href="#1-目前大家主要怎么做">1. 目前大家主要怎么做？</a></li>
+        <li class="toc-h2"><a href="#2-已经做到哪一步">2. 已经做到哪一步？</a></li>
+        <li class="toc-h2"><a href="#3-仍然有什么不足">3. 仍然有什么不足？</a></li>
+        <li class="toc-h2"><a href="#4-对我的需求有什么启发">4. 对我的需求有什么启发？</a></li>
+        <li class="toc-h3"><a href="#做还是直接用-对我们的价值判断">做还是直接用：对我们的价值判断</a></li>
+        <li class="toc-h3"><a href="#哪些思路值得借过来用">哪些思路值得借过来用</a></li>
+      </ul>
+    </aside>
+
+    <main class="article-body" id="article-root">
+      <h1 id="agent-协作该-互相调用-还是-开放成共享-tool-互不调用-探索现状速读版">Agent
+协作该“互相调用”还是“开放成共享 Tool、互不调用”：探索现状速读版</h1>
+<blockquote>
+<p>📖
+<strong>阅读说明</strong>：本文为面向快速理解全局的<strong>产品经理速读版</strong>（默认首读）。如需查阅具体候选清单、费用、使用前提与一手来源出处，请随时切换至配套的
+<a href="full-research.html">《完整研究版》</a>。 🖥️
+<strong>运行环境与模型</strong>：<code>Antigravity (macOS)</code> ·
+主笔模型 <code>Gemini Carbon</code> + 独立盲搜与复核
+<code>gpt-6.2-astra · ultra</code> 实时联网（端到端总耗时约
+<code>35.3 分钟</code>：其中 GPT 两步复核 <code>12.5 分钟</code>［Step1
+<code>168.8s</code> 检索 17 次 + Step2 <code>583.4s</code> 检索 67
+次］，主模型初稿与审后回源合流共 <code>22.8 分钟</code>）</p>
+</blockquote>
+<hr />
+<h2 id="1-目前大家主要怎么做">1. 目前大家主要怎么做？</h2>
+<p>先给一句最直白的结论：<strong>Agent
+之间完全可以互相调用，但在日常绝大多数业务里，“把底层查询和操作开放成共享工具、让各个
+Agent 各自直接调工具而互不调用”是更稳、更省钱的默认首选。</strong>
+两种做法并不是非此即彼的死对头，外界成熟团队实际上是按“要不要另一位助手替你读材料做判断”来分层配合的：</p>
+<figure class="landscape-diagram"><div class="mermaid">flowchart LR
+    Start[&quot;收到一项跨环节业务请求&quot;] --&gt; Check{&quot;只需要拿确定数据/办固定操作，&lt;br/&gt;还是需要另一位助手读材料做判断？&quot;}
+    Check --&gt;|&quot;拿确定数据或跑固定步骤&quot;| Way1[&quot;做法一：底层做成共享工具&lt;br/&gt;各助手按权限直接调工具，互不调用&quot;]
+    Way1 --&gt;|&quot;步骤顺序固定，或入口就能分清找谁&quot;| Way2[&quot;做法二：外层程序排好先后或分流&lt;br/&gt;每个助手只管自己那一步&quot;]
+    Check --&gt;|&quot;需读大量材料或复杂条款做判断&quot;| Who{&quot;判断完之后，谁继续跟用户说话？&quot;}
+    Who --&gt;|&quot;仍由主助手统一回复用户&quot;| Way3[&quot;做法三：主助手把子助手当工具单向调用&lt;br/&gt;子助手只交回判断结论和依据&quot;]
+    Who --&gt;|&quot;后续几轮都得由专员追问办理&quot;| Way4[&quot;做法四：主助手把对话转交给专员&lt;br/&gt;由专员直接接待后续对话&quot;]
+    Way3 -. &quot;若对方是外部团队独立运行的服务&quot; .-&gt; Way5[&quot;做法五：按跨系统标准提交任务单&lt;br/&gt;对内仍各自调底层工具&quot;]</div></figure>
+<p>具体来看，<strong>前两种做法都在刻意避免让两个 Agent
+直接互相调用</strong>：如果助手 A
+只是想查“退款退到哪一步了”，直接去调查订单工具一次就能拿到准确结果；如果整个流程本来就是“先核单号、再算金额、最后写通知”，就让外面的普通程序或流程图按顺序往下传，甚至让<strong>同一个助手</strong>记下“当前办到第几步”，随步骤切换操作说明和可用按钮，根本不用拆两个助手来回传话。</p>
+<p><strong>只有当“调死工具”实在搞不定时，大家才会启用后三种“Agent 配合
+Agent”的做法</strong>：比如某一步得翻几十份网页或核对繁琐的例外条款，全塞给主助手会把它的聊天记录塞满无关废话，这时让主助手请子助手去读原始材料、只把干净结论带回来（做法三）；或者接下来好几轮都得由售后专员追问用户补材料，干脆把对话直接转交给专员接待（做法四）；如果那个专员干脆属于别的公司或独立部门，两边就通过跨系统任务单互相同步进度，而每个助手在自家内部依然直接调底层工具（做法五）。（<a
+href="full-research.html#二-主要做法与代表成果">查看五种做法详细拆解</a>）</p>
+<hr />
+<h2 id="2-已经做到哪一步">2. 已经做到哪一步？</h2>
+<p>围绕这道选择题，不管是“共享工具互不调用”还是“按需互相调用”，核心底座都已经非常成熟，不需要从零造轮子：</p>
+<ul>
+<li><strong>“底层开放成共享工具”已经做到即插即用</strong>：现在把内部查询接口或业务函数包成统一工具，不同助手就能按各自账号权限直接共用（例如
+GitHub
+官方提供的现成工具服务，多个不同助手连上去就能直接查同一个仓库和工单）；就连以前担心的“工具挂太多选花眼”或“长耗时任务没法等”，也已经有了按需搜工具、按步骤藏起未解锁工具、以及先拿任务编号稍后查结果的标准方案。（<a
+href="full-research.html#4-1-mcp-官方标准-tasks-异步扩展与-github-官方-mcp-服务">查看共享工具进展依据</a>）</li>
+<li><strong>“同系统内委派或转交对话”在主流开发包与成品软件里已是标配</strong>：在日常编程与调研产品（例如
+Claude
+的深度调研与编程助手）里，“平时直接调底层工具、遇到大海捞针式的调查再派独立子助手去翻资料并只交回摘要”已经每天在线上稳定运行；主流开发工具包和可视化连线平台（例如
+n8n）也都内置了现成开关，能在同一套环境里直接对比“调固定流程”和“调另一个助手”。</li>
+<li><strong>“不互相调用、改靠共享任务板认领工作”正在工程实验中被跑通</strong>：对于成百上千项能独立验收的长任务，近期已有团队验证让十几个助手共用同一份任务清单各自认领、提交修改而互不问话的做法；但在成品工具里，“成员之间自由发消息组队”目前仍标为默认关闭的实验功能，远不如前几种方式稳当。（<a
+href="full-research.html#4-6-claude-code-anthropics-claude-code-与-openai-codex-cli-openai-codex">查看工程实验与产品详情</a>）</li>
+</ul>
+<hr />
+<h2 id="3-仍然有什么不足">3. 仍然有什么不足？</h2>
+<p>真正在项目里做决定时，下面这四处现实代价和证据边界最容易让人踩坑：</p>
+<ul>
+<li><strong>为了调一个普通接口硬套一层“二传手
+Agent”，既费钱又容易传丢细节</strong>：如果底层本来只是查状态或改数据，中间多隔一个助手用自然语言转述，这个助手看不到前面几轮发生过的上下文细节，一压缩就容易漏掉关键限制条件。在一项对比了六类任务、两百多种配置的公开实验里，面对需要严格按先后顺序推进的任务，各种多
+Agent 方案的表现反而比单个 Agent 直接调工具大幅倒退。（<a
+href="full-research.html#4-12-工程团队文章与对比实验证据汇总">查看对比实验与费用数据</a>）</li>
+<li><strong>拆成主从多 Agent
+后，模型用量会成倍上涨</strong>：公开披露的线上调研系统数据显示，单个
+Agent 调工具消耗的模型字数大约是普通聊天的四倍，而拆成主从多 Agent
+后大约会涨到普通聊天的十五倍；只有在“分头读海量资料过滤噪音”这类任务上，多花的这部分钱才买到了明显更好的结果。</li>
+<li><strong>跨部门保密并不代表非得上复杂的跨 Agent
+协议</strong>：不少团队一听“别的部门不肯开放数据库”，就以为必须搞一套复杂的跨系统
+Agent
+互调。其实只要只需拿一个确定结果，对方给你开一个只返回“退款状态”的受限业务接口就够了；如果真上了跨服务
+Agent
+协议，官方示例代码往往只把任务存在内存里，断网重试、权限验证和服务重启后怎么找回进度，全都得两边团队自己补齐。</li>
+<li><strong>公开论文里的涨跌数字替代不了你们自己业务的实测</strong>：外部实验和老框架的停更归档只能帮你排掉明显弯路；至于你们手头那几个接口返回的数据到底算不算大、单个助手办到哪一步会出错，本次外部资料核查无法替你直接算出来，也没有接入你的真实业务系统做实测。（<a
+href="full-research.html#4-13-本次检索范围-双模复核状态与未核查边界说明">查看本次核查范围与未核查边界</a>）</li>
+</ul>
+<hr />
+<h2 id="4-对我的需求有什么启发">4. 对我的需求有什么启发？</h2>
+<h3 id="做还是直接用-对我们的价值判断">做还是直接用：对我们的价值判断</h3>
+<p>眼下最合适的决定是：<strong>先复用你们已有的代码函数、受限业务接口或可视化流程，让各个助手按自己的权限直接调底层工具，默认不要让两个
+Agent
+互相调用</strong>——甚至连“先核实身份、再办退款”这种分阶段接待，也可以先让同一个助手记下当前办到哪一步、随步骤切换可用工具来解决。只有当你在实际业务里确认“某一步必须请另一位助手读大量材料或例外条款做专门判断”，才增加主助手对子助手的<strong>单向调用</strong>；只有当后续连续好几轮都得由那位专员追问用户材料时，才把对话转交过去。动手前不用先买新平台或搭复杂协议，直接从你们真实业务里挑
+<strong>3
+个现成例子</strong>（普通查状态、材料有歧义需判例外、用户办到一半改问别的事），用同一个模型对比“单助手直接调工具”和“加上调用第二个助手”在答复遗漏率、等待时间、模型花销以及有没重复改两次数据上的表现——只要单助手调工具能办妥，就果断停在共享工具方案。<a
+href="full-research.html#对当前需求的价值判断">查看详细价值判断与候选对比</a>（<em>注：该判断已经
+GPT
+独立复核［部分核查：已完成公开文档、源码与实验论文交叉核对，未接入你的真实业务环境实跑］</em>）</p>
+<h3 id="哪些思路值得借过来用">哪些思路值得借过来用</h3>
+<ol type="1">
+<li><strong>先用“同一个助手记步骤、没解锁前把高风险工具藏起来”代替拆两个助手</strong>：在客服分阶段办理先例里，不需要拆成“核验助手”和“退款助手”互相喊话，只需在对话记录里存一个“当前办到哪一步”的标记——没核完单号前根本不把退款按钮露给助手看，核验通过后下一轮再放开，既防误操作又不会在转交时丢掉已知订单号。建议拿“用户补完材料又突然插嘴问物流”的场景试一下切换是否顺畅。</li>
+<li><strong>如果真要让 A 调用 B，让 B
+把“缺材料要补问”和“已经办完”明确分开返回</strong>：很多主从调用出错，是因为
+B 在缺少关键字段时硬猜了一个答案回给 A。借鉴跨助手协作示例里的做法，规定
+B
+发现材料不全时只返回“缺少哪项具体信息”并保留原任务号，等补齐后再真正调底层工具出结果。</li>
+<li><strong>需要挑错把关时，由外层程序限轮次安排“A 写初稿、B 只读挑漏、A
+拍板修改”</strong>：如果引入第二个助手是为了帮忙审核复杂条款，千万别让两个助手自由互相调用或同时去改数据库；直接由外层程序规定最多来回三五轮，让
+B 只有只读核对权、专门挑出漏掉的规则依据，最后统一由 A
+修改并执行操作。如果试跑下来发现 B
+只是在改礼貌措辞而没抓出实质疏漏，直接省掉这一步即可。（<a
+href="full-research.html#3-2-思路拓宽与可借鉴设计-精选短卡片">查看全部借鉴卡片与出处</a>）</li>
+</ol>
+<hr />
+<blockquote>
+<p>🔗
+<strong>查看详细项目与证据</strong>：全部候选方案的功能对比、费用边界、运行条件与双模检索覆盖范围，见
+<a href="full-research.html">《完整研究版》</a>。</p>
+</blockquote>
+
+    </main>
+  </div>
+
+  <script>
+    function toggleAllDrawers(openState) {
+      document.querySelectorAll('main.article-body details').forEach((el) => {
+        el.open = openState;
+      });
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      document.getElementById('theme-btn').textContent =
+        next === 'dark' ? '切换浅色阅读' : '切换深色阅读';
+      if (window.__rerenderMermaid) window.__rerenderMermaid(next);
+    }
+
+    function expandHashTarget() {
+      if (!window.location.hash) return;
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = document.getElementById(id);
+      if (!target) return;
+      if (target.tagName.toLowerCase() === 'details') target.open = true;
+      const parentDetails = target.closest('details');
+      if (parentDetails) parentDetails.open = true;
+    }
+    window.addEventListener('DOMContentLoaded', expandHashTarget);
+    window.addEventListener('hashchange', expandHashTarget);
+
+    document.querySelectorAll('#toc-list a').forEach((link) => {
+      link.addEventListener('click', () => {
+        const id = decodeURIComponent(link.getAttribute('href').slice(1));
+        const target = document.getElementById(id);
+        if (!target) return;
+        if (target.tagName.toLowerCase() === 'details') target.open = true;
+        const parentDetails = target.closest('details');
+        if (parentDetails) parentDetails.open = true;
+      });
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-list a'));
+    const observed = tocLinks
+      .map((a) => document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))))
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && observed.length > 0) {
+      const spy = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.id;
+              tocLinks.forEach((a) => {
+                a.classList.toggle('active', decodeURIComponent(a.getAttribute('href').slice(1)) === id);
+              });
+            }
+          });
+        },
+        { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
+      );
+      observed.forEach((el) => spy.observe(el));
+    }
+  </script>
+
+  <script type="module">
+    const diagrams = Array.from(document.querySelectorAll('.mermaid'));
+    diagrams.forEach((el) => el.setAttribute('data-raw', el.textContent));
+
+    if (diagrams.length > 0) {
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+        const mermaid = mod.default;
+        const renderAll = async (themeMode) => {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: themeMode === 'dark' ? 'dark' : 'neutral',
+            securityLevel: 'strict',
+            flowchart: { htmlLabels: true, curve: 'basis' },
+          });
+          for (const el of diagrams) {
+            el.removeAttribute('data-processed');
+            el.textContent = el.getAttribute('data-raw');
+          }
+          await mermaid.run({ nodes: diagrams });
+        };
+        window.__rerenderMermaid = renderAll;
+        await renderAll(document.documentElement.getAttribute('data-theme'));
+      } catch (err) {
+        diagrams.forEach((el) => {
+          el.style.textAlign = 'left';
+          el.style.whiteSpace = 'pre';
+          el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+          el.style.fontSize = '13px';
+        });
+      }
+    }
+  </script>
+</body>
+</html>

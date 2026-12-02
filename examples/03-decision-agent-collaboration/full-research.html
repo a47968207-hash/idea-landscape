@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent
+协作到底该“互相调用”还是“把底层开放成共享
+Tool、互不调用”：先验探索与现状综述（完整研究版）</title>
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --surface-muted: #f3f2ee;
+      --text: #1c1e21;
+      --text-secondary: #575b62;
+      --border: #e3e1dc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f0ec;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    html[data-theme="dark"] {
+      --bg: #121417;
+      --surface: #191c20;
+      --surface-muted: #21252b;
+      --text: #e6e8eb;
+      --text-secondary: #9ca3af;
+      --border: #2d323a;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --code-bg: #23272e;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                   "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.82;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .edition-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .edition-tabs a, .edition-tabs span {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .edition-tabs span.current {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+      font-weight: 600;
+    }
+    .edition-tabs a:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface) 60%, transparent);
+    }
+    .fidelity-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .topbar button, .drawer-actions button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .topbar button:hover, .drawer-actions button:hover {
+      border-color: var(--accent);
+      background: var(--surface-muted);
+    }
+    .page-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 88px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 48px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .page-shell {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .toc-sidebar {
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+    .toc-sidebar {
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      padding-right: 8px;
+      font-size: 13.5px;
+      border-right: 1px solid var(--border);
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .toc-list li {
+      margin: 3px 0;
+    }
+    .toc-list li.toc-h3 {
+      padding-left: 14px;
+      font-size: 12.8px;
+    }
+    .toc-list a {
+      display: block;
+      padding: 4px 8px;
+      border-radius: 5px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      line-height: 1.45;
+      transition: color 0.15s, background 0.15s;
+    }
+    .toc-list a:hover {
+      color: var(--text);
+      background: var(--surface-muted);
+    }
+    .toc-list a.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+    main.article-body {
+      max-width: 780px;
+      width: 100%;
+    }
+    main.article-body > h1:first-child {
+      font-size: 28px;
+      line-height: 1.35;
+      margin: 0 0 20px;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.4;
+      margin: 42px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 74px;
+    }
+    h3 {
+      font-size: 17.5px;
+      line-height: 1.45;
+      margin: 26px 0 10px;
+      scroll-margin-top: 74px;
+    }
+    h4 {
+      font-size: 15.5px;
+      margin: 20px 0 8px;
+    }
+    p {
+      margin: 0 0 16px;
+    }
+    ul, ol {
+      margin: 0 0 18px;
+      padding-left: 22px;
+    }
+    li {
+      margin: 6px 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 16px 0 22px;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+    }
+    blockquote, .note, .tip, .important, .warning, .caution {
+      margin: 18px 0 24px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      box-shadow: var(--shadow);
+    }
+    blockquote p:last-child, .note p:last-child, .tip p:last-child,
+    .important p:last-child, .warning p:last-child {
+      margin-bottom: 0;
+    }
+    .note .title, .tip .title, .important .title, .warning .title, .caution .title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 34px 0;
+    }
+    figure.landscape-diagram {
+      margin: 22px 0 26px;
+      padding: 20px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      text-align: center;
+    }
+    .table-wrap {
+      margin: 18px 0 26px;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--surface-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    .drawer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin: 12px 0 16px;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .drawer-actions {
+      display: flex;
+      gap: 8px;
+    }
+    details.evidence-drawer, main.article-body details {
+      margin: 12px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 74px;
+    }
+    details > summary {
+      padding: 12px 16px;
+      font-weight: 600;
+      font-size: 15.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::after {
+      content: "展开详情 +";
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    details[open] > summary::after {
+      content: "收起 −";
+      color: var(--text-secondary);
+    }
+    .drawer-body {
+      padding: 14px 18px 6px;
+    }
+    @media print {
+      .topbar, .toc-sidebar, .drawer-toolbar { display: none; }
+      .page-shell { display: block; padding: 0; }
+      details { open: true; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-meta">
+      <nav class="edition-tabs" aria-label="版本切换"><a href="pm-brief.html">← 📖 产品经理速读版</a><span class="current">🔬 完整研究版</span></nav>
+      <span class="fidelity-badge">同源阅读版 · 与 Markdown 逐字一致</span>
+      <span>源：<code>full-research.md</code></span>
+    </div>
+    <div class="topbar-right">
+      <span>2026-11-19 13:32</span>
+      <button type="button" onclick="toggleTheme()" id="theme-btn">切换深色阅读</button>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <aside class="toc-sidebar" aria-label="目录导航">
+      <div class="toc-title">本页目录</div>
+      <ul class="toc-list" id="toc-list">
+        <li class="toc-h2"><a href="#一-探索现状综述">一、探索现状综述</a></li>
+        <li class="toc-h2"><a href="#二-主要做法与代表成果">二、主要做法与代表成果</a></li>
+        <li class="toc-h3"><a href="#2-1-做法一-两个-agent-各自直接调同一套底层工具-或由单个-agent-按步骤换工具-彼此不互相调用">2.1
+做法一：两个 Agent 各自直接调同一套底层工具（或由单个 Agent
+按步骤换工具），彼此不互相调用</a></li>
+        <li class="toc-h3"><a href="#2-2-做法二-由外层程序排好固定顺序或在入口分派任务-各个-agent-各干各的-不直接互调">2.2
+做法二：由外层程序排好固定顺序或在入口分派任务，各个 Agent
+各干各的、不直接互调</a></li>
+        <li class="toc-h3"><a href="#2-3-做法三-同一个系统内-a-请-b-做判断并交回结果-或-a-把对话交给-b-继续办-进程内-agent-互调">2.3
+做法三：同一个系统内“A 请 B 做判断并交回结果”或“A 把对话交给 B
+继续办”（进程内 Agent 互调）</a></li>
+        <li class="toc-h3"><a href="#2-4-做法四-跨服务或跨机构向远程-agent-提交任务单-支持追问补材料与查进度-远程-a2a-互调">2.4
+做法四：跨服务或跨机构向远程 Agent
+提交任务单，支持追问补材料与查进度（远程 A2A 互调）</a></li>
+        <li class="toc-h3"><a href="#2-5-做法五-不直接互相调用-改用-共享任务清单各自认领-或-由程序限轮次起草与挑刺">2.5
+做法五：不直接互相调用，改用“共享任务清单各自认领”或“由程序限轮次起草与挑刺”</a></li>
+        <li class="toc-h2"><a href="#三-与你的需求有什么关系">三、与你的需求有什么关系</a></li>
+        <li class="toc-h3"><a href="#3-1-直接试用与组合采用路径-精选重点候选-单品单行">3.1
+直接试用与组合采用路径（精选重点候选 · 单品单行）</a></li>
+        <li class="toc-h3"><a href="#3-2-思路拓宽与可借鉴设计-精选短卡片">3.2
+思路拓宽与可借鉴设计（精选短卡片）</a></li>
+        <li class="toc-h2"><a href="#四-完整项目与证据详情">四、完整项目与证据详情</a></li>
+        <li class="toc-h3"><a href="#4-1-mcp-官方标准-tasks-异步扩展与-github-官方-mcp-服务">4.1 MCP
+官方标准、Tasks 异步扩展与 GitHub 官方 MCP 服务</a></li>
+        <li class="toc-h3"><a href="#4-2-fastmcp-prefecthq-fastmcp">4.2 FastMCP
+(PrefectHQ/fastmcp)</a></li>
+        <li class="toc-h3"><a href="#4-3-企业级网关-ibm-contextforge-ibm-mcp-context-forge-与-agentgateway-agentgateway-agentgateway">4.3
+企业级网关：IBM ContextForge
+(IBM/mcp-context-forge) 与 Agentgateway
+(agentgateway/agentgateway)</a></li>
+        <li class="toc-h3"><a href="#4-4-n8n-n8n-io-n8n-与阿里云百炼可视化工作流">4.4 n8n
+(n8n-io/n8n) 与阿里云百炼可视化工作流</a></li>
+        <li class="toc-h3"><a href="#4-5-dify-langgenius-dify">4.5 Dify
+(langgenius/dify)</a></li>
+        <li class="toc-h3"><a href="#4-6-claude-code-anthropics-claude-code-与-openai-codex-cli-openai-codex">4.6
+Claude Code (anthropics/claude-code) 与 OpenAI Codex CLI
+(openai/codex)</a></li>
+        <li class="toc-h3"><a href="#4-7-openai-agents-sdk-openai-openai-agents-python">4.7 OpenAI
+Agents SDK (openai/openai-agents-python)</a></li>
+        <li class="toc-h3"><a href="#4-8-google-agent-development-kit-google-adk-python">4.8 Google
+Agent Development Kit (google/adk-python)</a></li>
+        <li class="toc-h3"><a href="#4-9-langchain-langgraph-langchain-ai-langgraph-与已归档的-langgraph-supervisor-py">4.9
+LangChain / LangGraph (langchain-ai/langgraph) 与已归档的
+langgraph-supervisor-py</a></li>
+        <li class="toc-h3"><a href="#4-10-crewai-crewaiinc-crewai-已停更的微软-autogen-microsoft-autogen-与-microsoft-agent-framework">4.10
+CrewAI (crewAIInc/crewAI)、已停更的微软
+AutoGen (microsoft/autogen) 与
+Microsoft Agent Framework</a></li>
+        <li class="toc-h3"><a href="#4-11-跨服务远程互调标准-a2a-agent2agent-a2aproject-a2a-与已并入的-acp-i-am-bee-acp">4.11
+跨服务远程互调标准：A2A (Agent2Agent)
+(a2aproject/A2A) 与已并入的 ACP
+(i-am-bee/acp)</a></li>
+        <li class="toc-h3"><a href="#4-12-工程团队文章与对比实验证据汇总">4.12
+工程团队文章与对比实验证据汇总</a></li>
+        <li class="toc-h3"><a href="#4-13-本次检索范围-双模复核状态与未核查边界说明">4.13
+本次检索范围、双模复核状态与未核查边界说明</a></li>
+      </ul>
+    </aside>
+
+    <main class="article-body" id="article-root">
+      <h1 id="agent-协作到底该-互相调用-还是-把底层开放成共享-tool-互不调用-先验探索与现状综述-完整研究版">Agent
+协作到底该“互相调用”还是“把底层开放成共享
+Tool、互不调用”：先验探索与现状综述（完整研究版）</h1>
+<blockquote>
+<p>🔬
+<strong>阅读说明</strong>：本文为包含完整候选对比、使用条件与一手工程证据的<strong>完整研究版</strong>（全程用通俗直白的语言说明路线与细节）。若只想花
+3 分钟看懂核心抉择结论而不看具体项目清单，可先阅读配套的 <a
+href="pm-brief.html">《产品经理速读版》</a>。 🖥️
+<strong>运行环境与模型</strong>：<code>Antigravity (macOS)</code> ·
+主笔模型 <code>Gemini Carbon</code> + 独立盲搜与复核
+<code>gpt-6.2-astra · ultra</code> 实时联网（端到端总耗时约
+<code>35.3 分钟</code>：其中 GPT 两步复核 <code>12.5 分钟</code>［Step1
+<code>168.8s</code> 检索 17 次 + Step2 <code>583.4s</code> 检索 67
+次］，主模型初稿与审后回源合流共 <code>22.8 分钟</code>）</p>
+</blockquote>
+<hr />
+<h2 id="一-探索现状综述">一、探索现状综述</h2>
+<p>先直接回答你的核心问题：<strong>Agent
+之间技术上完全可以互相调用；但在目前给出的条件下，更稳妥的默认决定是——先把两边都用得到的查询和操作做成普通工具（项目内公共函数、受控业务接口或
+MCP 工具），让各个 Agent 按各自权限直接调工具，优先不让两个 Agent
+互相调用。</strong>
+只有当某一步单靠调死工具拿不到结果、确实需要请另一个助手阅读材料做专门判断，或者接下来好几轮都得换一位专员追问用户材料时，再按需加上“单向调用”或“转交对话”。</p>
+<figure class="landscape-diagram"><div class="mermaid">flowchart TD
+    Q[&quot;收到一条需要多项能力配合的用户请求&quot;] --&gt; D1{&quot;需要确定数据或固定动作，&lt;br/&gt;还是需要另一位助手读材料做判断？&quot;}
+    D1 --&gt;|&quot;查数据 / 改状态 / 跑固定步骤&quot;| M1[&quot;做法 1：各自直接调共享工具或业务接口&lt;br/&gt;A、B 互不调用 (代表: FastMCP / GitHub MCP)&quot;]
+    D1 --&gt;|&quot;步骤顺序事先明确，或入口就能分清找谁&quot;| M2[&quot;做法 2：外层程序排步骤或在入口分派&lt;br/&gt;各助手只干自己那一段 (代表: n8n / LangGraph 工作流)&quot;]
+    D1 --&gt;|&quot;连多轮步骤切换也能先不拆多 Agent&quot;| M1B[&quot;做法 1 延伸：同一个 Agent 记住当前办到哪一步&lt;br/&gt;按步骤切换说明与可用工具 (代表: LangChain 分阶段接待)&quot;]
+    D1 --&gt;|&quot;确实需要另一位助手读大量材料做判断&quot;| D2{&quot;判断做完后，接下来谁跟用户说话？&quot;}
+    D2 --&gt;|&quot;仍由主助手 A 汇总回复用户&quot;| M3A[&quot;做法 3A：A 把 B 当工具单向调用&lt;br/&gt;B 只把判断结果和出处交回 A (代表: Claude Code 子代理 / ADK AgentTool)&quot;]
+    D2 --&gt;|&quot;接下来几轮都由专员 B 追问并办理&quot;| M3B[&quot;做法 3B：A 把对话转交给 B&lt;br/&gt;由 B 直接接待下一轮用户消息 (代表: OpenAI SDK handoff)&quot;]
+    M3A -. &quot;若 B 属于外部团队且需独立接收任务、追问补材料&quot; .-&gt; M4[&quot;做法 4：跨系统远程提交任务单&lt;br/&gt;对内仍调各自底层工具 (代表: A2A 协议)&quot;]
+    Q -. &quot;若是大量可独立检查的工作项或起草挑刺&quot; .-&gt; M5[&quot;做法 5：共享任务单各自认领，或程序限轮次互提修改意见&lt;br/&gt;(代表: Anthropic 编译器实验 / 微软限轮审阅示例)&quot;]</div></figure>
+<p>把一圈大厂文档、开源代码和实测研究放在一起看，围绕“到底该共享底层
+Tool 互不调用，还是让 Agent
+互相调用”，目前外界已经摸出了几条非常清楚的事实边界：</p>
+<ol type="1">
+<li><strong>只查结果或改状态时，直接调工具比“隔一个 Agent
+传话”更准、更省</strong>：拿售后退款举例，如果接待助手 A
+只是想知道“这笔订单退到哪一步了”，让 A
+直接调查订单工具，一次就能拿到准确字段。如果硬在订单接口外面包一个“订单
+Agent B”，让 A 用自然语言去问 B、等 B 查完再口头总结给
+A，不仅多付一份模型调用费，还容易漏掉关键前提——Devin 研发团队 Cognition
+在工程复盘中专门提醒，被调用的子助手看不到主助手前几轮调工具时掌握的隐含条件，只靠几句摘要传话很容易理解走样。Kim
+等人（MIT 与 Google 等团队，<code>arXiv:2512.08296</code>）在 6
+项评测、260
+种配置上的对比实验也显示，在需要严格按先后顺序规划的任务（PlanCraft）上，各种多
+Agent 配置的表现比单 Agent 下降了约 <code>39%</code> 到
+<code>70%</code>。</li>
+<li><strong>甚至连“多轮接待换规则”和“长耗时等结果”，现在也不必急着上多
+Agent 互调</strong>：很多人以为“对话中途换了业务规则就非得换个
+Agent”，或者“跨部门保密、长耗时等待就非得上跨 Agent 协议”。其实在
+LangChain 官方客服代码里，<strong>同一个 Agent</strong>
+只要记下“当前办到哪一步（如先核保修、再办退款）”，就能在下一轮自动切换对应的操作说明和可选工具，没满足前置条件的高风险工具干脆不露出来；如果跨部门不想暴露数据库，对方给一个只返回“退款状态”的受控业务
+API 就够了；哪怕工具执行很慢需要排队查进度，MCP 官方在
+<code>2026-07-28</code> 规范扩展中也已加入 <code>Tasks</code>
+机制（先返回任务编号，稍后查询状态或取消）。</li>
+<li><strong>什么时候“让 A 调用
+B”才真正展现优势？看“原始材料会不会塞满窗口”与“任务能不能分头做”</strong>：在
+Anthropic 公开的线上深度调研系统（Claude Research）数据中，普通单 Agent
+调工具消耗的模型字数（Token）约为普通聊天的 <code>4 倍</code>，而主从多
+Agent 系统约为普通聊天的
+<code>15 倍</code>。多花这么多用量的核心回报，在于当一次任务需要分头搜索大量网页或代码文件时，可以让子助手
+B 自己去读大段原始资料，<strong>只把判断所需的结论和出处交回主助手
+A</strong>，避免把 A 的上下文塞满无关噪音（同一篇 Kim
+等人的实验里，在可拆分的金融分析任务 Finance Agent 上，集中协调的多
+Agent 相比单 Agent 最高提升了
+<code>80.8%</code>）。反过来，如果既需要独立助手自己拿主意，对方又是一个部署在别的团队、需要多轮追问补充材料的独立智能体服务，才轮到
+<strong>A2A 协议</strong> 上场——而且两种做法往往是配合着用的：<strong>A
+请 B 判断（Agent 调 Agent），B 内部自己用 MCP 调底层工具</strong>。</li>
+</ol>
+<hr />
+<h2 id="二-主要做法与代表成果">二、主要做法与代表成果</h2>
+<h3 id="2-1-做法一-两个-agent-各自直接调同一套底层工具-或由单个-agent-按步骤换工具-彼此不互相调用">2.1
+做法一：两个 Agent 各自直接调同一套底层工具（或由单个 Agent
+按步骤换工具），彼此不互相调用</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：把查订单、读文档、建工单这类输入和结果都很明确的操作做成统一工具（同一项目里直接共用函数，跨服务调已有受控
+API，需要给多个客户端复用时按 <strong>MCP 协议</strong>
+发布成工具服务）。正在接待用户的那个 Agent
+需要什么数据，就按自己的权限直接调工具，完全不需要去喊另一个 Agent
+帮忙。如果担心“一个 Agent
+要懂好几套业务规则、挂几十个工具会搞混”，现在也有三种不拆多 Agent
+的成熟办法：①
+<strong>按需搜工具</strong>（平时只留一个搜索入口，聊到相关问题再现拉那三五个工具定义）；②
+<strong>按需读业务说明书</strong>（比如同一个 SQL
+助手遇到销售问题现读销售表说明，遇到库存问题现读库存规则）；③
+<strong>记下当前步骤换工具</strong>（同一个 Agent
+先收集单号，核验通过后下一轮才开放退款工具）。</li>
+<li><strong>代表项目与实际差别</strong>：想零代码体验“多个不同 Agent
+共用同一套工具服务”，可以直接连 <strong><a
+href="https://github.com/github/github-mcp-server">GitHub 官方 MCP
+Server</a></strong>（官方已提供现成远程托管端点与本地版，Claude
+Code、Cursor、Copilot
+等都能各自按权限连上去查仓库和议题，互不干扰）；想把自己已有的 Python
+函数快速发布成共享 MCP 工具，最常用 <strong><a
+href="https://github.com/PrefectHQ/fastmcp">FastMCP</a></strong> 和
+<strong><a href="https://github.com/modelcontextprotocol/python-sdk">MCP
+官方 Python SDK</a></strong>；想看“单 Agent
+跨轮切换步骤与工具”或“按需加载业务说明”的现成代码，可直接参考 <strong><a
+href="https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs">LangChain
+官方分阶段接待与技能教程</a></strong>；若企业里已有大批现成接口需要统一管权限和转发，则有
+<strong><a href="https://github.com/IBM/mcp-context-forge">IBM
+ContextForge</a></strong>（支持把 REST 及通过反射发现的 gRPC 方法转为
+MCP 工具）和 <strong><a
+href="https://github.com/agentgateway/agentgateway">Agentgateway</a></strong>（支持
+OpenAPI 集成及 MCP/A2A 统一代理与鉴权）。</li>
+</ul>
+<h3 id="2-2-做法二-由外层程序排好固定顺序或在入口分派任务-各个-agent-各干各的-不直接互调">2.2
+做法二：由外层程序排好固定顺序或在入口分派任务，各个 Agent
+各干各的、不直接互调</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：当业务流程事先就能定死先后步骤（比如“先取数
+→ 再核算 →
+最后写说明”），或者请求刚进来时就能判断该找哪位专员（比如同时跟 GitHub
+文档和内部通知有关，入口直接分头问完再合并答复），就由<strong>外层的普通代码或可视化工作流画布</strong>来当调度员。互不依赖的步骤并行跑，有依赖的步骤按顺序传结构化结果，每个
+Agent 只处理自己分到的那一小段判断并各自调底层工具，禁止 Agent
+之间私下自由互调。另外，如果某一段后端操作本身全是固定逻辑，还可以直接把这段工作流打包成一个工具挂给接待
+Agent 用，省掉再套一层大模型的开销。</li>
+<li><strong>代表项目与实际差别</strong>：喜欢可视化连线调试的团队常用
+<strong><a href="https://github.com/n8n-io/n8n">n8n</a></strong>（提供
+<code>Call n8n Workflow Tool</code>
+执行固定子流程并取回结果）、<strong><a
+href="https://github.com/langgenius/dify">Dify</a></strong>（支持可视化编排、发布
+MCP 服务及把工作流作为工具调用）或云厂商自带的 <strong><a
+href="https://help.aliyun.com/zh/model-studio/flow-agent-introduction">阿里云百炼
+Flow Agent</a></strong>；喜欢纯代码精确控制的团队则常用 <strong><a
+href="https://docs.langchain.com/oss/python/langgraph/workflows-agents">LangGraph
+工作流与路由模式</a></strong>。</li>
+</ul>
+<h3 id="2-3-做法三-同一个系统内-a-请-b-做判断并交回结果-或-a-把对话交给-b-继续办-进程内-agent-互调">2.3
+做法三：同一个系统内“A 请 B 做判断并交回结果”或“A 把对话交给 B
+继续办”（进程内 Agent 互调）</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：当某一步确实没法写成固定工具，需要另一位助手自己决定怎么查好几轮材料、或者从复杂例外条款里做判断时，才在系统内开启
+Agent 互调。按“谁继续跟用户说话”，主流框架一致拆成两种做法：
+<ol type="1">
+<li><strong>A 把 B 当工具调用（单向委派，仍由 A 回复用户）</strong>：A
+告诉 B 要核查什么问题、手头有哪些材料、需要返回什么格式；B
+在自己独立的上下文里阅读大量原始文件或网页，完成后只把判断结论、理由和关键出处交回
+A，始终由 A 统一向用户作答。</li>
+<li><strong>A 把对话交给 B（转交接待，接下来由 B
+直接跟用户聊）</strong>：当 B
+需要连续好几轮向用户追问补充材料并决定下一步动作时，A
+把对话控制权和必要已知信息交给 B，用户的下一条消息直接进到 B
+手里。只有出现明确的返回理由（比如办退款中途用户改问别的业务），才单独配置从
+B 转回分流助手的操作，并设好重复转交上限。</li>
+</ol></li>
+<li><strong>代表项目与实际差别</strong>：直接上手用的开发工具里，<strong><a
+href="https://code.claude.com/docs/en/sub-agents">Claude
+Code</a></strong> 和 <strong><a
+href="https://github.com/openai/codex">OpenAI Codex CLI</a></strong>
+都内置了独立上下文的子代理（Claude Code 可限制子代理可用工具；Codex CLI
+在多数推理档位下支持按指令委派，在 Ultra
+档位下可主动委派并行调查）。自己写业务代码时：<strong><a
+href="https://github.com/openai/openai-agents-python">OpenAI Agents
+SDK</a></strong> 同时提供 <code>Agent.as_tool()</code>（A 保留答复权）和
+<code>handoff()</code>（官方航空客服示例展示了用
+<code>result.last_agent</code> 让专业助手连续接下一轮消息）；<strong><a
+href="https://adk.dev/workflows/">Google ADK</a></strong> 提供
+<code>AgentTool</code>（官方专门演示了把庞大的 <code>McpToolset</code>
+放进子 Agent 避免塞满主 Agent 窗口）与工作流编排；<strong><a
+href="https://github.com/langchain-ai/langgraph">LangGraph</a></strong>
+支持用原生工具调用实现子 Agent 与节点转交（其早期独立主管库
+<code>langgraph-supervisor-py</code> 已于 2026 年 9 月 20
+日归档，官方建议多数场景直接通过工具调用实现主管模式）；<strong><a
+href="https://github.com/crewAIInc/crewAI">CrewAI</a></strong>
+同时提供角色组队（<code>Crews</code>）与事件流控制（<code>Flows</code>）；老牌框架
+<strong><a
+href="https://github.com/microsoft/autogen">AutoGen</a></strong>
+已在仓库首页声明停止维护。</li>
+</ul>
+<h3 id="2-4-做法四-跨服务或跨机构向远程-agent-提交任务单-支持追问补材料与查进度-远程-a2a-互调">2.4
+做法四：跨服务或跨机构向远程 Agent
+提交任务单，支持追问补材料与查进度（远程 A2A 互调）</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：当助手 B
+由另一个团队或外部合作方独立运行，且 B
+不只是被动查一条数据，而是要自己接收任务目标、在信息不足时要求调用方补充材料、跑完再返回最终处理结果时，双方通过标准化的远程
+Agent 协议通信。B 对外公开一张写明能力与认证方式的名片（Agent Card），A
+按协议提交任务并接收“已完成”或“需补充输入（<code>input_required</code>）”等状态更新，B
+内部的提示词、记忆与底层数据库工具对外完全不暴露。</li>
+<li><strong>代表项目与实际差别</strong>：目前这一层的主流开放标准是
+Linux 基金会旗下的 <strong><a
+href="https://github.com/a2aproject/A2A">A2A (Agent2Agent)
+协议</a></strong>（已发布 <code>v1.0.1</code> 规范与 Python/JS/Java
+等官方
+SDK，其官方汇率助手示例完整演示了缺币种信息时返回补问状态、补齐后再调汇率工具返回结果；IBM
+早前推出的同类协议 <code>ACP</code> 已于 2025 年 8 月归档并入
+A2A）。</li>
+</ul>
+<h3 id="2-5-做法五-不直接互相调用-改用-共享任务清单各自认领-或-由程序限轮次起草与挑刺">2.5
+做法五：不直接互相调用，改用“共享任务清单各自认领”或“由程序限轮次起草与挑刺”</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：除了“调工具”和“A
+调 B”，工程界还有两种不让 Agent 随意互相调用的协作办法：①
+<strong>共享任务板认领</strong>：当有成百上千个能独立完成、且结果能用自动化测试客观检查的工作项时，把待办清单和状态写在同一个共享仓库或数据库里，多个
+Agent
+各自查看没被领走的任务、加锁认领、提交结果后释放，日常根本不用逐个询问队友；②
+<strong>受控轮流挑刺</strong>：当 B 发现的遗漏确实会改变 A
+的写法时（比如 A 拟初稿、B 核对例外条款挑错、A
+修改后答复），由外层程序轮流点名发言并锁死最大轮数（如最多来回 5
+次），避免自由死循环。</li>
+<li><strong>代表项目与实际差别</strong>：共享任务板先例见 <strong><a
+href="https://www.anthropic.com/research/building-c-compiler">Anthropic
+并行开发 C 编译器工程实验</a></strong>（16 个 Agent 通过共享 Git
+仓库里的任务文件认领工作并合并代码，作者报告产出的编译器可为 x86、ARM 和
+RISC-V 编译 Linux 6.9，同时也记录了合并冲突与测试维护工作）以及
+<strong><a href="https://code.claude.com/docs/en/agent-teams">Claude
+Code 实验性 Agent
+Teams</a></strong>（支持共享任务清单认领与成员直接发消息，官方标为实验功能且默认关闭）；受控轮流审阅见
+<strong><a
+href="https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/group-chat">Microsoft
+Agent Framework 群聊示例</a></strong>（程序安排撰写与审阅两个 Agent
+共享记录轮流发言，上限设为 5 轮）。</li>
+</ul>
+<hr />
+<h2 id="三-与你的需求有什么关系">三、与你的需求有什么关系</h2>
+<h3 id="3-1-直接试用与组合采用路径-精选重点候选-单品单行">3.1
+直接试用与组合采用路径（精选重点候选 · 单品单行）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: left;">重点候选（单品单行）</th>
+<th style="text-align: left;">形态、门槛与费用（说人话）</th>
+<th style="text-align: left;">可观测成果进展 &amp; 证据来源</th>
+<th style="text-align: left;">采用定位</th>
+<th style="text-align: left;">能帮你解决什么 &amp; 关键限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://github.com/PrefectHQ/fastmcp">FastMCP</a></strong></td>
+<td style="text-align: left;">Python 开源开发包（要求
+<code>Python &gt;= 3.11</code>，需提供业务函数与凭据） /
+<code>Apache-2.0</code> 免费开源（确定性查询工具本身不花模型费）</td>
+<td style="text-align: left;">已发布
+<code>v4.2.2</code>，含服务端与客户端示例 ·
+<code>[仓库与依赖配置核对]</code></td>
+<td style="text-align: left;"><code>🔧 配置或组合后可用</code></td>
+<td style="text-align: left;"><strong>适合已有 Python
+业务函数、想做成标准共享工具给多个客户端共用的团队</strong>；限制是若你们两个
+Agent 本来就在同一个项目里能直接调同一个 Python 函数，第一步连 MCP
+封装都可以先省掉。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://github.com/n8n-io/n8n">n8n</a></strong></td>
+<td
+style="text-align: left;">网页可视化连线工作流软件（需配模型与业务账号）
+/ 自托管社区版内部使用免费；云版 Starter 按年折算
+<code>20 欧元/月</code>（含每月 2,500 次工作流执行）</td>
+<td style="text-align: left;">已发布 <code>n8n@2.48.5</code>，内置
+<code>Call n8n Workflow Tool</code> 与 <code>AI Agent Tool</code> 节点 ·
+<code>[官方文档与许可核对]</code></td>
+<td style="text-align: left;"><code>🔧 配置或组合后可用</code></td>
+<td
+style="text-align: left;"><strong>适合已在用或偏好可视化画布的团队同台对比“调固定子流程”与“把另一个
+Agent 当工具调”</strong>；注意其 AI
+子节点通过表达式读取多条输入时默认只取第一条（批量处理多笔订单时需逐条核对），且许可协议限制直接拿它对外提供同质化托管服务。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://github.com/openai/openai-agents-python">OpenAI Agents
+SDK</a></strong></td>
+<td style="text-align: left;">Python 代码开发包（要求
+<code>Python &gt;= 3.10</code> 及可用大模型接口） / <code>MIT</code>
+免费开源（按实际模型调用计费）</td>
+<td style="text-align: left;">已发布
+<code>v0.25.0</code>，附带可运行的航空客服分流与多轮转交源码 ·
+<code>[官方文档与示例源码核对]</code></td>
+<td style="text-align: left;"><code>🔧 配置或组合后可用</code></td>
+<td style="text-align: left;"><strong>适合 Python
+团队用同一组业务函数直接对比“单 Agent 调工具”“<code>as_tool()</code>
+委派”与“<code>handoff()</code>
+转交对话”</strong>；注意接入第三方兼容接口模型时，工具调用与结构化输出表现可能与官方模型有差异。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://github.com/anthropics/claude-code">Claude
+Code</a></strong></td>
+<td
+style="text-align: left;">电脑终端与编辑器内置智能体（需已有付费订阅、Console
+账户或受支持云服务权限） / 按订阅或官方 API 用量计费</td>
+<td
+style="text-align: left;">已上线产品（<code>v2.1.328</code>），支持独立上下文子代理及默认关闭的实验性
+<code>Agent Teams</code> · <code>[官方文档与仓库核对]</code></td>
+<td style="text-align: left;"><code>🎯 可直接试用</code></td>
+<td
+style="text-align: left;"><strong>适合手头已有账号、想零开发立刻体验“平时直接调
+MCP 工具，复杂调查派独立子 Agent
+只带摘要回来”的人</strong>；限制是接入你自己的业务订单库仍需另配工具，且开启多代理会消耗更多
+Token。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://github.com/a2aproject/a2a-python">A2A 官方 Python SDK
+(<code>a2a-sdk</code>)</a></strong></td>
+<td style="text-align: left;">跨服务远程 Agent 通信开发包（SDK 要求
+<code>Python &gt;= 3.10</code>，官方汇率示例要求
+<code>Python &gt;= 3.12</code>） / <code>Apache-2.0</code> 免费开源</td>
+<td style="text-align: left;">协议 <code>v1.0.1</code>、Python SDK
+<code>v1.3.1</code>，附带支持补问状态的官方示例 ·
+<code>[规范与示例源码核对]</code></td>
+<td style="text-align: left;"><code>🔧 配置或组合后可用</code></td>
+<td style="text-align: left;"><strong>仅在对方已有独立运行的远程 Agent
+服务、且双方需交互任务状态或中途补材料时选用</strong>；注意官方示例默认把任务存在内存里，真正上线需双方自行补齐身份认证、断网重试与服务重启后的任务恢复。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="对当前需求的价值判断">对当前需求的价值判断</h4>
+<ul>
+<li><strong>判断结论与复核状态</strong>：<strong>优先复用现有能力，让各个
+Agent 按各自权限直接调用共享的业务函数、受控 API 或 MCP
+工具（互不调用）；是否需要让 A 调用
+B，不要一刀切拍脑袋，而是按下面三个具体业务问题逐条决定，并用同一批真实请求小步试跑验证。</strong>
+· <code>[复核状态：已经 GPT 独立复核（部分核查）]</code></li>
+<li><strong>现成与组合方案已解决到哪一步</strong>：
+<ul>
+<li><strong>不需要一上来新搭框架或买云服务</strong>：如果 A 和 B
+都在同一个代码项目里查同一笔订单，直接共用现有函数即可；如果跨内部服务，对方只开放一个“查询退款状态”的受控业务
+API（保留自家数据库和内部规则不外露），两边直接调 API
+就能解决，既不必强上 A2A，也不必为了拆而拆。</li>
+<li><strong>连分步骤接待也能先用一个 Agent
+跑通</strong>：如果只是接待步骤、业务说明或当前允许点的工具随对话阶段变化，按
+LangChain 官方分阶段客服示例的做法，用<strong>同一个 Agent</strong>
+记录当前办理步骤并按步切换说明和工具即可完成；若团队已经在用 n8n 或
+Python SDK，直接在现有环境里就能同时搭出“直接调工具”和“请 B
+判断”做对比，无需为此迁移平台。</li>
+</ul></li>
+<li><strong>自己再多做一步（增加 Agent B 让 A
+去调用或转交）的真实增益与代价</strong>：
+<ul>
+<li><strong>按这三个选择问题决定要不要加 B</strong>：
+<ol type="1">
+<li><strong>这一步是要已知结果，还是要有人读材料做判断？</strong>
+要确定结果就调普通工具；只有 A
+自己处理不好（例如需要阅读繁杂的例外条款和申请材料、找出缺失条件，或翻查大量资料过滤噪音）时，才委派给
+B。</li>
+<li><strong>B 完成判断后，谁答复用户？</strong> 仍由 A
+统一答复用户，就只让 A 单向把 B 当工具调用、B
+返回判断结论与理由；只有接下来连续几轮都要由 B
+追问材料并继续办业务时，才把对话转交给
+B（且只在出现明确返回场景——如办退款中途用户改问物流——时，才单独开放 B
+转回 A 的方向）。</li>
+<li><strong>跨团队对方已经提供什么接口？</strong> 已有受控业务 API
+或带权限的 MCP 工具就直接调；只有对方提供的是独立办理整项任务的远程
+Agent 且需交换任务状态时，再考虑 A2A。</li>
+</ol></li>
+<li><strong>增加互调多背的维护代价</strong>：一旦引入 A 调
+B，你们就必须额外维护“每次交给 B 哪些材料才不会漏前提”“B
+返回什么结构化理由给 A”“B
+调用失败或超时怎么兜底”，以及涉及修改业务数据时防止两边重复执行两次。</li>
+</ul></li>
+<li><strong>最小试金石与止损线</strong>：
+<ul>
+<li><strong>怎么低成本试一次</strong>：直接从你们同一项真实业务里挑
+<strong>3 个现成案例</strong>——① 普通状态查询；②
+申请材料有歧义或涉及例外条款；③ 用户办到一半中途改问另一件事。先让单个
+Agent A 只调现有工具跑完这 3 个案例；再只对 A
+确实办不好的那个案例增加单向调用 B。</li>
+<li><strong>对比指标与止损规则</strong>：使用<strong>相同的底层模型、相同的输入材料和相同的权限</strong>，逐条对比两者的最终答复准确性、有没有遗漏条件或重复询问用户已经说过的信息、用户总等待时间、每次办成的模型费用，以及涉及写入操作时是否误执行了两次。<strong>只要
+A 调工具单独就能办好，立刻停在现有共享工具方案</strong>；只有当 B
+能稳定纠正 A
+反复犯的具体判断错误、且增加的耗时与费用可接受时，才保留这一处单向调用（注：3
+个案例足以帮你们看清具体差异与卡点，但不能拿这几个样本直接推算大盘业务成功率）。</li>
+</ul></li>
+</ul>
+<h3 id="3-2-思路拓宽与可借鉴设计-精选短卡片">3.2
+思路拓宽与可借鉴设计（精选短卡片）</h3>
+<h4 id="借鉴点-1-同一个-agent-记住-当前办到哪一步-没走到那一步前先把高风险工具藏起来">💡
+借鉴点 1：同一个 Agent
+记住“当前办到哪一步”，没走到那一步前先把高风险工具藏起来</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs">LangChain
+官方单 Agent 分阶段客服示例 (<code>handoffs</code>
+页面中的单代理状态步骤做法)</a> 与 <a
+href="https://docs.langchain.com/oss/python/langchain/multi-agent/skills-sql-assistant">按需加载业务说明的
+SQL 助手</a>。</li>
+<li><strong>借过来怎么帮到你</strong>：很多团队拆出两个 Agent
+互相转交，只是怕一个 Agent
+在还没核实订单保修状态前就乱调退款接口。借这个做法，你完全可以先只用一个
+Agent，在会话状态里记一个 <code>当前步骤</code>
+字段：第一步只给它“记录单号与核验状态”的工具；等核验通过进入第二步，再把“办理退款”的操作说明和工具开放给它。既做到了严格卡控流程，又省掉了两个
+Agent 交接时的上下文丢失。</li>
+<li><strong>要注意的边界</strong>：最值得拿你们业务试一下的是“用户补完材料后突然插嘴改问物流”，检查状态字段能否既保留已知订单号、又准确切到物流查询工具。</li>
+</ul>
+<h4 id="借鉴点-2-真要把对话转交给专员-b-时-记下-上一轮最后是谁在接待-并严控往返转交次数">💡
+借鉴点 2：真要把对话转交给专员 B
+时，记下“上一轮最后是谁在接待”，并严控往返转交次数</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://github.com/openai/openai-agents-python/blob/main/examples/customer_service/main.py">OpenAI
+Agents SDK 官方航空客服示例源码
+(<code>examples/customer_service/main.py</code>)</a>。</li>
+<li><strong>借过来怎么帮到你</strong>：如果确定要采用“分流助手 A
+把对话交给专员 B”，最忌讳用户每发一句话都重新经过 A
+传一遍话。航空客服源码的做法很清晰：一旦 A 把用户交给选座专员
+B，程序就记下 <code>last_agent = B</code>，用户下一轮回复直接送给 B
+连续处理；只有用户明确改问无关业务时，B
+才触发写好条件的返回操作交回分流台。</li>
+<li><strong>要注意的边界</strong>：你可以用“先办主业务 → 追问细节 →
+突然改问另一项业务”的三轮真实对话测试，重点看转交时有没把已知订单号带过去（避免让用户重输一遍），并设好无新增信息时的最大转交次数上限，防止
+A 和 B 互相踢皮球。</li>
+</ul>
+<h4 id="借鉴点-3-让被调用的-b-把-缺材料需补问-和-任务已办完-明确分成两种返回状态">💡
+借鉴点 3：让被调用的 B
+把“缺材料需补问”和“任务已办完”明确分成两种返回状态</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://github.com/a2aproject/a2a-samples/blob/main/samples/python/agents/langgraph/app/agent_executor.py">A2A
+官方 LangGraph 汇率助手示例源码
+(<code>agent_executor.py</code>)</a>。</li>
+<li><strong>借过来怎么帮到你</strong>：当 A 把任务交给 B 时，最怕 B
+在材料不全的情况下硬猜一个结果返回给
+A。汇率助手的做法是：发现缺少目标币种等必填信息时，明确返回
+<code>input_required</code>（需补充输入）状态并指明缺哪个字段，同时保留原任务编号；等
+A
+补齐信息后再接着同一笔任务往下办，信息齐备才调底层工具返回最终结果。这套结构哪怕你们不上跨网络的
+A2A、只是在同一个项目里让 A 调 B，也完全值得照搬成 B
+的固定返回格式。</li>
+<li><strong>要注意的边界</strong>：如果跨服务使用这套机制，必须自己测一下“用户重复点提交”和“B
+服务中途重启”，因为官方示例代码默认只把任务存在内存里，重启就会丢进度。</li>
+</ul>
+<h4 id="借鉴点-4-需要挑错把关时-用外层程序安排-a-写初稿-b-只挑遗漏-a-修改-的限轮次配合-别让两边自由互调">💡
+借鉴点 4：需要挑错把关时，用外层程序安排“A 写初稿 → B 只挑遗漏 → A
+修改”的限轮次配合，别让两边自由互调</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/group-chat">Microsoft
+Agent Framework 撰写与审阅群聊示例</a> 与 Devin 团队 <a
+href="https://cognition.com/blog/dont-build-multi-agents">《Don't Build
+Multi-Agents》</a>。</li>
+<li><strong>借过来怎么帮到你</strong>：如果你设想的“两个 Agent 协作”是让
+B 帮 A 审核高风险答复（比如核对复杂理赔或合同条款），不要给 A 和 B
+互相随意调用对方的权限，也不要让两个 Agent
+同时去改同一份业务数据。更稳的做法是：由外层程序固定安排 A
+先拟出处理意见，B 只读核对材料并指出具体漏掉的条款或证据，再交回 A
+修改并由 A 唯一执行写入或回复，同时把总发言轮次锁死在 3～5 轮以内。</li>
+<li><strong>要注意的边界</strong>：拿历史上真出过疏漏的一两笔复杂案例对比一下
+B 审阅前后的答复；如果发现 B
+每次只是润色礼貌用语、根本没揪出实质性的规则遗漏，就直接砍掉这一轮审阅省钱省时间。</li>
+</ul>
+<hr />
+<h2 id="四-完整项目与证据详情">四、完整项目与证据详情</h2>
+
+<div class="drawer-toolbar"><span>以下完整档案与 Markdown 底稿逐字一致，可按需展开单条或一键展开全部：</span><div class="drawer-actions"><button type="button" onclick="toggleAllDrawers(true)">全部展开</button><button type="button" onclick="toggleAllDrawers(false)">全部收起</button></div></div>
+<details class="evidence-drawer" id="4-1-mcp-官方标准-tasks-异步扩展与-github-官方-mcp-服务"><summary>4.1 MCP
+官方标准、Tasks 异步扩展与 GitHub 官方 MCP 服务</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro">MCP
+官方入门文档</a> ｜ <a
+href="https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks">MCP
+Tasks 扩展规范 (<code>2026-07-28</code>)</a> ｜ <a
+href="https://github.com/modelcontextprotocol/python-sdk">官方 Python
+SDK (<code>modelcontextprotocol/python-sdk</code>)</a> ｜ <a
+href="https://github.com/modelcontextprotocol/servers">参考服务库
+(<code>modelcontextprotocol/servers</code>)</a> ｜ <a
+href="https://github.com/github/github-mcp-server">GitHub 官方 MCP
+Server (<code>github/github-mcp-server</code>)</a> ·
+把数据查询与外部系统操作做成标准共享工具的开放协议、开发包与现成托管工具服务。</li>
+<li><strong>目前做到了哪一步</strong>：官方 Python SDK 已发
+<code>v2.3.0</code>（<code>24.8k+</code> Star）；参考服务仓库已发
+<code>v2.5.0</code>（<code>92.0k+</code>
+Star，官方定位为演示协议特性的参考/教学实现）；<code>github/github-mcp-server</code>
+已发 <code>v2.2.0</code>（<code>34.5k+</code>
+Star，同时提供官方远程托管端点与本地运行版，支持只读模式与细粒度工具挑选）
+· <code>[官方规范与 GitHub 仓库核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：协议与上述 SDK
+均为开源免费（<code>MIT</code> 等宽松许可）；连接 GitHub 官方远程 MCP
+服务只需现成 GitHub 账号通过 OAuth 或个人令牌授权即可免费试用。</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：支持多个不同 Agent
+共用同一套工具服务且按各自凭据隔离权限；并且 <code>2026-07-28</code>
+版官方 <code>Tasks</code>
+扩展已支持在客户端与服务端双方声明支持时，为长耗时工具调用先返回任务编号，供调用方稍后查询状态、取回结果或取消任务——也就是说
+<strong>“操作耗时长、需要查进度”本身已经有现成工具层解法</strong>。它的明确边界在于：工具调用传的是结构化入参与结果，不负责让另一个拥有独立私有记忆的黑盒
+Agent 自主决定办事策略；此外若不加筛选把几十个工具全塞给单
+Agent，会明显增加前置 Token 开销，需配合工具过滤或按需搜索（参考 <a
+href="https://www.anthropic.com/research/advanced-tool-use">Anthropic
+工具搜索与代码调工具</a>）。</li>
+<li><strong>对你的实际用处小结</strong>：想立刻验证“两个 Agent
+不互相调用、各自按权限调同一套底层工具”，可以直接拿现成的 GitHub 官方
+MCP 服务试查同一条议题，不用自己先写服务端。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-2-fastmcp-prefecthq-fastmcp"><summary>4.2 FastMCP
+(<code>PrefectHQ/fastmcp</code>)</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/PrefectHQ/fastmcp">github.com/PrefectHQ/fastmcp</a>
+｜ <a href="https://gofastmcp.com/">gofastmcp.com</a> · 用简单 Python
+装饰器把已有函数发布为 MCP 工具服务或编写客户端的开源框架。</li>
+<li><strong>目前做到了哪一步</strong>：<code>28.6k+</code>
+Star，最新发布 <code>v4.2.2</code>（2026-11-18），持续活跃更新 ·
+<code>[GitHub 仓库与 v4.2.2 pyproject.toml 依赖核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：<code>Apache-2.0</code> 免费开源；核对
+<code>v4.2.2</code> 配置文件确认要求
+<strong><code>Python &gt;= 3.11</code></strong>，并需自行提供底层业务函数、数据库/接口凭据以及支持
+MCP 的调用端。发布和调用确定性的查询函数本身不产生大模型费用。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：能以极少样板代码把内部 Python
+业务接口包装成多个 Agent
+可共用的标准工具，并支持服务组合与认证；但如果你们两个 Agent
+本就在同一个 Python
+进程里能直接调用同一个普通函数，也没必要为了凑协议多包一层网络服务。</li>
+<li><strong>对你的实际用处小结</strong>：确定要把 Python
+底层能力开放成跨客户端共享 Tool 时的轻便开发包。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-3-企业级网关-ibm-contextforge-ibm-mcp-context-forge-与-agentgateway-agentgateway-agentgateway"><summary>4.3
+企业级网关：IBM <code>ContextForge</code>
+(<code>IBM/mcp-context-forge</code>) 与 <code>Agentgateway</code>
+(<code>agentgateway/agentgateway</code>)</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：
+<ul>
+<li><strong>ContextForge</strong>：<a
+href="https://github.com/IBM/mcp-context-forge">github.com/IBM/mcp-context-forge</a>（带网页管理后台的统一工具与
+Agent 注册网关）</li>
+<li><strong>Agentgateway</strong>：<a
+href="https://github.com/agentgateway/agentgateway">github.com/agentgateway/agentgateway</a>（面向
+Agent 流量的开源网络代理网关）</li>
+</ul></li>
+<li><strong>目前做到了哪一步</strong>：<code>ContextForge</code> 已发布
+<code>v1.1.1</code>（2026-11-10，<code>4.8k+</code>
+Star）；<code>Agentgateway</code> 已发布
+<code>v1.7.0</code>（2026-10-27，<code>6.2k+</code> Star），两者均有
+Docker 镜像与持续提交 ·
+<code>[各自 GitHub README 与发布页核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：均为
+<code>Apache-2.0</code> 免费开源，需自行在本地或服务器部署 Docker /
+Kubernetes 实例并配置上游接口与鉴权规则。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>（两款能力边界不同，分开说明）：
+<ul>
+<li><strong><code>ContextForge</code></strong>：README 明确列出支持把
+REST 接口以及通过 gRPC 服务反射自动发现的方法转换为 MCP 工具，同时支持
+A2A 协议路由、限流与 OpenTelemetry 调用追踪。</li>
+<li><strong><code>Agentgateway</code></strong>：README
+与文档明确列出支持 OpenAPI 接口集成、MCP 与 A2A 协议代理、OAuth
+身份鉴权与可观测性治理；<strong>本次未在其文档中找到可将既有 gRPC
+服务直接自动转换为 MCP
+工具的确认说明（列为待实测核实项）</strong>。</li>
+<li>共同边界：只有当团队手里已经有多个后端服务、需要给多个 Agent
+集中做权限隔离与调用审计时才用得上；早期单一业务验证无需引入网关运维成本。</li>
+</ul></li>
+<li><strong>对你的实际用处小结</strong>：已有大批内部老接口、想统一管住“哪个
+Agent 能调哪几个共享工具”时的基础设施备选。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-4-n8n-n8n-io-n8n-与阿里云百炼可视化工作流"><summary>4.4 n8n
+(<code>n8n-io/n8n</code>) 与阿里云百炼可视化工作流</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/n8n-io/n8n">github.com/n8n-io/n8n</a> ｜ <a
+href="https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.toolworkflow"><code>Call n8n Workflow Tool</code>
+文档</a> ｜ <a
+href="https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.toolaiagent"><code>AI Agent Tool</code>
+子代理节点文档</a> ｜ <a
+href="https://help.aliyun.com/zh/model-studio/flow-agent-introduction">阿里云百炼
+Flow Agent 文档</a> · 网页可视化连线工作流与智能体编排工具。</li>
+<li><strong>目前做到了哪一步</strong>：n8n 已发布
+<code>2.48.5</code>（2026-11-18，<code>211.1k+</code> Star）；阿里云百炼
+Flow Agent 为已上线的云端可视化工作流功能 ·
+<code>[官方文档、Issue 记录与许可原文核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：n8n 支持 Docker
+免费自托管社区版（采用
+<code>Sustainable Use License</code>，允许内部业务使用，限制向第三方提供托管商业服务）；n8n
+官方云版 Starter 按年付费折算为 <code>20 欧元/月</code>（含每月 2,500
+次工作流执行额度），另需自配大模型账号。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：在同一张画布上既可以画“按固定顺序调工具”的流程，也可以用
+<code>Call n8n Workflow Tool</code> 让主 Agent
+调用一段确定性子流程取回结果，还可以用 <code>AI Agent Tool</code>
+把另一个 Agent
+当工具调用（配置其职责、输入与预期返回格式）。<strong>核实到的具体使用边界</strong>：①
+官方节点文档明确说明，AI
+子节点通过表达式读取多条输入项时默认只取第一条——批量处理多笔订单时务必用两个不同订单号检查子助手实际收到了哪一条；②
+早期 <code>2.21.4</code> 版本曾有嵌套子 Agent
+工具报错记录（<code>Issue #30773</code>），目前已随
+<code>PR #31072</code> 修复关闭。</li>
+<li><strong>对你的实际用处小结</strong>：若团队已在用可视化工作流，优先直接在现有画布上对比“调固定子流程”和“调子
+Agent”，不必另起炉灶。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-5-dify-langgenius-dify"><summary>4.5 Dify
+(<code>langgenius/dify</code>)</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/langgenius/dify">github.com/langgenius/dify</a>
+｜ <a href="https://docs.dify.ai/en/cloud/use-dify/nodes/agent">Agent
+节点文档</a> ｜ <a
+href="https://docs.dify.ai/en/cloud/use-dify/publish/publish-mcp">发布为
+MCP 服务文档</a> ·
+带聊天界面、知识库与可视化工作流画布的应用开发平台。</li>
+<li><strong>目前做到了哪一步</strong>：<code>161.4k+</code>
+Star，最新发布 <code>1.20.0</code>（2026-11-18），支持在工作流中加入
+Agent 节点、将工作流作为工具使用，以及把应用发布为 MCP 服务 ·
+<code>[云端文档与 1.20.0 后端源码部分核查]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：支持 Docker
+自托管（开源许可对多租户商业化托管另有商业授权要求）；官方云版提供免费额度，付费版
+Professional 为每工作区 <code>$59/月</code>，Team 为
+<code>$159/月</code>。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：两个工作流节点即使引用同一个 Agent
+配置也是各自独立运行，跨节点传结果需显式声明输出变量；经核对
+<code>1.20.0</code>
+后端源码（<code>api/core/tools/workflow_as_tool/tool.py</code>），工作流作为工具被调用时明确设置了
+<code>allow_human_input=False</code>（即工具调用期间关闭人工输入暂停）。至于不同版本前端发布界面具体禁止勾选哪些应用类型、修改入参后未重发是否必然报错，因本次部分前端目录与旧文档路径受限，建议按你们实际部署版本在界面上点一次确认。</li>
+<li><strong>对你的实际用处小结</strong>：已有 Dify
+时可直接沿用其画布和现成聊天界面验证“固定工作流 + 工具”方案。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-6-claude-code-anthropics-claude-code-与-openai-codex-cli-openai-codex"><summary>4.6
+Claude Code (<code>anthropics/claude-code</code>) 与 OpenAI Codex CLI
+(<code>openai/codex</code>)</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：
+<ul>
+<li><strong>Claude Code</strong>：<a
+href="https://github.com/anthropics/claude-code">github.com/anthropics/claude-code</a>
+｜ <a href="https://code.claude.com/docs/en/sub-agents">Subagents
+文档</a> ｜ <a href="https://code.claude.com/docs/en/agent-teams">Agent
+Teams 文档</a></li>
+<li><strong>OpenAI Codex CLI</strong>：<a
+href="https://github.com/openai/codex">github.com/openai/codex</a> ｜ <a
+href="https://learn.chatgpt.com/docs/agent-configuration/subagents">Subagents
+配置文档</a></li>
+</ul></li>
+<li><strong>目前做到了哪一步</strong>：两者均为已正式上线的成熟命令行/编辑器智能体工具（Claude
+Code 最新 <code>v2.1.328</code>；Codex CLI 为 <code>Apache-2.0</code>
+开源，最新 <code>rust-v0.170.0</code>） ·
+<code>[官方文档与仓库发布页核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：需各自对应的付费订阅或官方 API
+账户额度；支持通过配置文件接入外部 MCP 工具服务。</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>（注意两款产品触发子
+Agent 的条件并不相同）：
+<ul>
+<li><strong>Claude Code</strong>：支持直接调用拥有独立上下文窗口的子
+Agent，并可单独限制每个子 Agent
+允许使用的工具（避免子代理乱改文件）；此外还提供成员可互相发消息和通过共享清单认领任务的
+<code>Agent Teams</code>
+功能，但<strong>官方明确将其标为实验性功能（默认关闭），且恢复会话与结束团队存在已知限制，Token
+消耗也更高</strong>。</li>
+<li><strong>OpenAI Codex CLI</strong>：支持让子 Agent
+并行调查并返回摘要；按官方指引，在多数推理设置下需由用户或项目/<code>SKILL</code>
+指令明确要求才会启用子 Agent，在 <code>Ultra</code>
+档位下可主动委派。</li>
+</ul></li>
+<li><strong>对你的实际用处小结</strong>：不用写框架代码就能亲眼观察“直接调
+MCP 工具”和“派独立子 Agent 调查再汇总”在耗时、Token
+用量与结果质量上的差别。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-7-openai-agents-sdk-openai-openai-agents-python"><summary>4.7 OpenAI
+Agents SDK (<code>openai/openai-agents-python</code>)</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/openai/openai-agents-python">github.com/openai/openai-agents-python</a>
+｜ <a
+href="https://openai.github.io/openai-agents-python/multi_agent/">多智能体协作文档</a>
+｜ <a
+href="https://github.com/openai/openai-agents-python/blob/main/examples/customer_service/main.py">航空客服示例源码</a>
+· 轻量级 Python 智能体开发包。</li>
+<li><strong>目前做到了哪一步</strong>：<code>30.7k+</code>
+Star，最新发布
+<code>v0.25.0</code>（2026-11-18），提供完整可运行的客服分流与转交示例 ·
+<code>[官方文档与源码核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：<code>MIT</code>
+免费开源，要求 <strong><code>Python &gt;= 3.10</code></strong>
+并配置可用大模型接口。官方同时支持接入其他兼容接口的模型，但文档注明非原生模型在工具调用细节、结构化输出和用量统计上可能存在差异。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：在同一套极简代码里清晰区分了三种动作——普通
+Python 函数或 MCP 直接做
+<code>tools</code>（不互调）、<code>Agent.as_tool()</code>（A 请 B
+办事但 A 保留最终答复权）、<code>handoff()</code>（把当前轮剩余会话交给
+B，且可配合 <code>result.last_agent</code> 让 B
+连续接待后续轮次，支持过滤传给 B
+的历史消息）。它本身不捆绑重型数据库持久化工作流引擎。</li>
+<li><strong>对你的实际用处小结</strong>：Python 业务团队做“单 Agent
+调工具 vs. <code>as_tool</code> vs.
+<code>handoff</code>”同题对比最干净利落的代码底座。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-8-google-agent-development-kit-google-adk-python"><summary>4.8 Google
+Agent Development Kit (<code>google/adk-python</code>)</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/google/adk-python">github.com/google/adk-python</a>
+｜ <a href="https://adk.dev/workflows/">工作流文档</a> ｜ <a
+href="https://adk.dev/tools-custom/mcp-tools/agent-managed/">子代理管理
+MCP 工具示例</a> · Google 开源的代码优先智能体开发包。</li>
+<li><strong>目前做到了哪一步</strong>：<code>22.2k+</code>
+Star，最新发布 <code>v2.14.1</code>（2026-11-12），持续维护 ·
+<code>[官方文档、示例代码与仓库核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：<code>Apache-2.0</code>
+免费开源，按实际调用的模型接口付费。</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：提供了非常有代表性的
+<strong>“A 调 B + B 调 MCP 工具”组合示例</strong>——普段用
+<code>McpToolset</code> 配合 <code>tool_filter</code> 让单个 Agent
+只加载需要的几个工具；当某套外部 MCP 工具过多、直接挂给主 Agent
+会干扰判断时，用 <code>AgentTool</code> 把专门管这套工具的子 Agent
+封装成一个函数给主 Agent
+调；同时内置顺序/并行/循环确定性工作流（<code>SequentialAgent</code>
+等）以及连接远程 A2A 服务的客户端。</li>
+<li><strong>对你的实际用处小结</strong>：清晰展示了“把底层做成 MCP
+工具”和“局部用子 Agent
+隔离复杂工具集”并不是非此即彼，而是可以上下叠合使用。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-9-langchain-langgraph-langchain-ai-langgraph-与已归档的-langgraph-supervisor-py"><summary>4.9
+LangChain / LangGraph (<code>langchain-ai/langgraph</code>) 与已归档的
+<code>langgraph-supervisor-py</code></summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/langchain-ai/langgraph">github.com/langchain-ai/langgraph</a>
+｜ <a
+href="https://docs.langchain.com/oss/python/langgraph/workflows-agents">固定工作流教程</a>
+｜ <a
+href="https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs">单
+Agent 分阶段接待与转交示例</a> ｜ <a
+href="https://docs.langchain.com/oss/python/langchain/multi-agent/router-knowledge-base">入口路由分派教程</a>
+｜ <a
+href="https://docs.langchain.com/oss/python/langchain/multi-agent/skills-sql-assistant">按需读业务说明
+SQL 教程</a> ｜ <a
+href="https://github.com/langchain-ai/langgraph-supervisor-py">已归档
+<code>langgraph-supervisor-py</code></a> · 覆盖从单 Agent
+分步控工具到复杂图编排的开源代码框架。</li>
+<li><strong>目前做到了哪一步</strong>：<code>langgraph</code> 主仓已发布
+<code>1.2.22</code>（2026-11-14，<code>45.1k+</code> Star）；独立附属库
+<strong><code>langgraph-supervisor-py</code> 最后提交于
+2026-07-15，仓库横幅标注于 2026 年 9 月 20
+日正式归档（<code>archived=true</code>）</strong>（注：其路由分派教程中的
+7 个查询工具使用的是演示模拟数据，但控制流代码可直接运行参考） ·
+<code>[官方文档、教程代码与归档仓库核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：<code>MIT</code>
+免费开源，自备 Python 环境与模型额度即可运行。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：它最大的实用价值在于把 <strong>“不用 Agent
+互调也能解决复杂业务”</strong> 的三种代码写法全给齐了：①
+用程序排定顺序/并行/条件分支；② 用入口路由同时询问 GitHub/Notion/Slack
+专员再合并答复（专员之间互不调用）；③ 用同一个 Agent 跨轮记录
+<code>current_step</code>
+动态切换提示词与可用工具。真需要主从互调时，官方在归档旧主管库的说明里明确建议直接把子
+Agent 写成普通工具调用，以便精确控制传入的上下文。</li>
+<li><strong>对你的实际用处小结</strong>：当你想把“不互调的分阶段控制”或“带状态保存与人工审批的后台流程”写扎实时的核心参考库。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-10-crewai-crewaiinc-crewai-已停更的微软-autogen-microsoft-autogen-与-microsoft-agent-framework"><summary>4.10
+<code>CrewAI</code> (<code>crewAIInc/crewAI</code>)、已停更的微软
+<code>AutoGen</code> (<code>microsoft/autogen</code>) 与
+<code>Microsoft Agent Framework</code></summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/crewAIInc/crewAI">github.com/crewAIInc/crewAI</a>
+｜ <a
+href="https://github.com/microsoft/autogen">github.com/microsoft/autogen</a>
+｜ <a
+href="https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/group-chat">Microsoft
+Learn 群聊编排示例</a> ｜ <a
+href="https://www.elastic.co/security-labs/threat-command/we-caught-the-agent-framework-pypi-compromise-six-minutes-after-it-published">Elastic
+安全团队 PyPI 事件报告</a> · 角色协作与轮流审阅类开源框架。</li>
+<li><strong>目前做到了哪一步</strong>：<code>CrewAI</code> 已发布
+<code>1.15.43</code>（2026-11-19，<code>61.0k+</code>
+Star，同时提供自由协作 <code>Crews</code> 与确定性流程
+<code>Flows</code>）；<code>microsoft/autogen</code>（<code>61.9k+</code>
+Star）在 README 顶部明确声明
+<strong>微软已停止维护该项目、不再提供功能与安全修复，不建议用于生产环境</strong>，并指向继任者
+<code>Microsoft Agent Framework</code> ·
+<code>[GitHub 仓库、Microsoft Learn 与安全报告核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱（含重要风险记录）</strong>：CrewAI 核心库为 <code>MIT</code>
+开源免费。针对
+<code>Microsoft Agent Framework</code>，如实记录三项独立核查到的事实：①
+Microsoft Learn 上的顺序执行与限轮次群聊（撰写者与审阅者轮流发言、上限 5
+轮）示例代码及
+<code>microsoft/Agent-Framework-Samples</code>、<code>microsoft/agent-framework-go</code>
+仓库在 2026-11-19 均可正常读取；② Elastic 安全团队记录了 PyPI 上的
+<code>agent-framework</code> <code>1.26.1</code> 与 <code>1.26.2</code>
+两个版本在 2026 年 11 月 17 日发生恶意篡改投毒并随后从 PyPI 移除；③
+2026-11-19 当天访问主仓库
+<code>github.com/microsoft/agent-framework</code> 返回
+<code>404</code>（主仓库此刻无法访问的具体原因未见微软公开说明，不作臆测）。</li>
+<li><strong>对你的实际用处小结</strong>：借微软群聊示例里“由程序锁死轮次做起草—挑刺修改”的思路即可；近期工程选型请避开已停更的
+AutoGen，并对 <code>agent-framework</code> Python
+包严格核对安全版本。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-11-跨服务远程互调标准-a2a-agent2agent-a2aproject-a2a-与已并入的-acp-i-am-bee-acp"><summary>4.11
+跨服务远程互调标准：<code>A2A (Agent2Agent)</code>
+(<code>a2aproject/A2A</code>) 与已并入的 <code>ACP</code>
+(<code>i-am-bee/acp</code>)</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/a2aproject/A2A">github.com/a2aproject/A2A</a>
+｜ <a href="https://a2a-protocol.org/latest/topics/a2a-and-mcp/">A2A 与
+MCP 官方对比页</a> ｜ <a
+href="https://github.com/a2aproject/a2a-python">官方 Python SDK
+(<code>a2a-python</code>)</a> ｜ <a
+href="https://github.com/a2aproject/a2a-samples/blob/main/samples/python/agents/langgraph/README.md">官方汇率助手示例</a>
+｜ <a href="https://github.com/i-am-bee/acp">已归档
+<code>i-am-bee/acp</code></a> · 跨独立服务或跨机构的远程 Agent
+协作标准。</li>
+<li><strong>目前做到了哪一步</strong>：规范已发布
+<code>v1.0.1</code>（主仓 <code>26.5k+</code> Star），Python SDK（包名
+<code>a2a-sdk</code>）已发布 <code>v1.3.1</code>（要求
+<code>Python &gt;= 3.10</code>），JavaScript SDK
+<code>v1.3.0</code>、Java SDK <code>v1.5.1.Final</code>
+均已发布；<code>i-am-bee/acp</code> 已归档并写明并入 Linux 基金会下的
+A2A · <code>[官方规范、发布页与示例源码核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：<code>Apache-2.0</code> 免费开源；运行官方
+LangGraph 汇率助手示例需
+<code>Python &gt;= 3.12</code>、可用大模型及汇率接口 Key。</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：定义了远程 Agent
+的能力名片、任务提交、缺少信息时返回 <code>input_required</code>
+追问补充以及可选的推送通知。官方对比页同样指出，同一个远程服务完全可以把确定性查询做成
+MCP 工具，只把需要多轮判断的复杂办理暴露为 A2A
+服务。需要注意官方示例把任务状态保存在内存中，生产落地需双方自行实现持久化存储、鉴权与失败恢复。</li>
+<li><strong>对你的实际用处小结</strong>：当合作方提供的不是普通
+API，而是一个需要交互任务状态与补充材料的独立远程 Agent 时再采用。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-12-工程团队文章与对比实验证据汇总"><summary>4.12
+工程团队文章与对比实验证据汇总</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：
+<ol type="1">
+<li>Cognition：<a
+href="https://cognition.com/blog/dont-build-multi-agents">《Don't Build
+Multi-Agents》</a>（工程实践观点文章）</li>
+<li>Anthropic 系列报告：<a
+href="https://www.anthropic.com/research/building-effective-agents">《Building
+Effective Agents》</a> ｜ <a
+href="https://www.anthropic.com/research/multi-agent-research-system">《How
+we built our multi-agent research system》</a> ｜ <a
+href="https://www.anthropic.com/research/building-c-compiler">《Building
+a C compiler with a team of parallel Claudes》</a> ｜ <a
+href="https://www.anthropic.com/research/multiagent-systems">《Patterns
+and problems in emerging multi-agent systems》</a></li>
+<li>学术对比与失败分析论文：Kim 等 <a
+href="https://arxiv.org/abs/2512.08296">《Towards a Science of Scaling
+Agent Systems》(<code>arXiv:2512.08296v3</code>)</a> ｜ Cemri 等 <a
+href="https://arxiv.org/abs/2503.13657">《Why Do Multi-Agent LLM Systems
+Fail?》(<code>arXiv:2503.13657</code>)</a></li>
+</ol></li>
+<li><strong>准确证据边界（不夸大为普适铁律）</strong>：
+<ul>
+<li><strong>Token 用量观察</strong>：在 Anthropic
+披露的线上调研系统数据中，单 Agent 约使用普通聊天 <code>4 倍</code> 的
+Token，多 Agent 系统约使用普通聊天 <code>15 倍</code> 的
+Token（实际费用取决于所选模型单价；多项独立搜索并行执行可缩短总耗时，并非多一层就必然更慢）。</li>
+<li><strong>不同任务类型的涨跌实验</strong>：Kim 等人在 6 项评测、260
+种配置下测得——相对单 Agent，可分头并行的金融分析任务（Finance
+Agent）在集中协调方案下最高提升
+<code>80.8%</code>；而必须按严格先后顺序规划的任务（PlanCraft）在各多
+Agent 配置下下降约 <code>39%</code> 至 <code>70%</code>。同篇论文表 5
+记录的“错误放大倍数（Error Amplification Factor）”指标为：无协调独立工作
+<code>17.2</code>、分散协调 <code>7.8</code>、有中心协调
+<code>4.4</code>（注：这是特定实验下的误差传播指标，不等于线上用户收到错误答复的概率）。</li>
+<li><strong>失败模式与冲突实验条件</strong>：Cemri 等人统计了 7 种早期多
+Agent 框架运行记录中的步骤重复、漏验结果与传话偏离问题；Anthropic 在
+2026 年 8 月报告中观察到多个 Agent
+互相妨碍的实验，包含了刻意给不同成员设置冲突目标的测试场景，因此不能简单外推为所有多
+Agent
+都会互相拆台，但它提醒我们在涉及写共享状态时必须明确权限锁与最终裁决人。</li>
+</ul></li>
+<li><strong>对你的实际用处小结</strong>：证明“共享底层 Tool
+互不调用”与“Agent
+互相调用”各有明确实验胜负手——顺序紧耦合选前者，大海捞针式并行阅读选后者。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-13-本次检索范围-双模复核状态与未核查边界说明"><summary>4.13
+本次检索范围、双模复核状态与未核查边界说明</summary><div class="drawer-body">
+<ul>
+<li><strong>这次查了哪些地方</strong>：
+<ol type="1">
+<li><strong>主模型跨渠道检索与回源核验（<code>Gemini Carbon</code>）</strong>：通过
+<code>search_web</code>、<code>gh_scout.py</code>（12 组子查询 + 20+
+核心仓库元数据核查）、<code>gh repo view</code> 与
+<code>last30days</code>（Hacker News 与 GitHub 近一年讨论线索），核对了
+MCP、A2A、主流智能体开发包、可视化工作流与工程论文。</li>
+<li><strong>独立盲搜与交叉复核（<code>gpt-6.2-astra · ultra</code> via
+<code>@openai/codex-sdk</code>）</strong>：执行两步实时联网核验（Step 1
+无初稿盲搜 <code>168.8s</code> / 联网检索 <code>17</code> 次；Step 2
+对照初稿交叉核验 <code>583.4s</code> / 联网检索 <code>67</code>
+次，合计检索 <code>84</code> 次），补齐了“单 Agent
+按步骤切换说明与工具”“入口路由分派”“MCP Tasks
+异步扩展”“共享任务清单认领（C 编译器实验与 Agent
+Teams）”等先例，并核正了 <code>langgraph-supervisor-py</code>
+归档日期（<code>2026-09-20</code>）、<code>ContextForge</code> 与
+<code>Agentgateway</code>
+的协议转换差异及实验指标精确定义。所有采纳进定稿的新增先例均已由主模型二次回源校验
+HTTP <code>200</code> 与原始文档。</li>
+</ol></li>
+<li><strong>未完成核查或受限项（如实保留边界，故复核状态标为
+<code>部分核查</code>）</strong>：
+<ol type="1">
+<li><code>github.com/microsoft/agent-framework</code> 主仓库及 PyPI
+上被移除的 <code>1.26.1</code> / <code>1.26.2</code>
+版本页在核查当日返回
+<code>404</code>，主仓库暂不可访问的原因未获微软官方说明；</li>
+<li>Dify <code>1.20.0</code>
+已从后端源码核实工具调用关闭人工输入（<code>allow_human_input=False</code>），但部分前端目录与旧文档地址受访问限制，前端发布界面的具体勾选限制需以实际安装版本为准；</li>
+<li><code>Agentgateway</code> 已核实 OpenAPI 与 MCP/A2A 支持，但是否能像
+<code>ContextForge</code> 一样直接把既有 gRPC 服务自动转为 MCP
+工具，本次未找到确认文档；</li>
+<li>本轮核查了公开文档、源码、发布记录与论文，<strong>未在你的真实业务环境里实际部署服务、调用付费大模型或接入你的内部订单接口</strong>——真实账户权限、客户端对新扩展的支持度、业务完成质量、端到端等待时间与账单金额，均需按
+3.1 节的“3 个真实业务案例同题对比”实测确认。</li>
+</ol></li>
+</ul>
+</div></details>
+    </main>
+  </div>
+
+  <script>
+    function toggleAllDrawers(openState) {
+      document.querySelectorAll('main.article-body details').forEach((el) => {
+        el.open = openState;
+      });
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      document.getElementById('theme-btn').textContent =
+        next === 'dark' ? '切换浅色阅读' : '切换深色阅读';
+      if (window.__rerenderMermaid) window.__rerenderMermaid(next);
+    }
+
+    function expandHashTarget() {
+      if (!window.location.hash) return;
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = document.getElementById(id);
+      if (!target) return;
+      if (target.tagName.toLowerCase() === 'details') target.open = true;
+      const parentDetails = target.closest('details');
+      if (parentDetails) parentDetails.open = true;
+    }
+    window.addEventListener('DOMContentLoaded', expandHashTarget);
+    window.addEventListener('hashchange', expandHashTarget);
+
+    document.querySelectorAll('#toc-list a').forEach((link) => {
+      link.addEventListener('click', () => {
+        const id = decodeURIComponent(link.getAttribute('href').slice(1));
+        const target = document.getElementById(id);
+        if (!target) return;
+        if (target.tagName.toLowerCase() === 'details') target.open = true;
+        const parentDetails = target.closest('details');
+        if (parentDetails) parentDetails.open = true;
+      });
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-list a'));
+    const observed = tocLinks
+      .map((a) => document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))))
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && observed.length > 0) {
+      const spy = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.id;
+              tocLinks.forEach((a) => {
+                a.classList.toggle('active', decodeURIComponent(a.getAttribute('href').slice(1)) === id);
+              });
+            }
+          });
+        },
+        { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
+      );
+      observed.forEach((el) => spy.observe(el));
+    }
+  </script>
+
+  <script type="module">
+    const diagrams = Array.from(document.querySelectorAll('.mermaid'));
+    diagrams.forEach((el) => el.setAttribute('data-raw', el.textContent));
+
+    if (diagrams.length > 0) {
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+        const mermaid = mod.default;
+        const renderAll = async (themeMode) => {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: themeMode === 'dark' ? 'dark' : 'neutral',
+            securityLevel: 'strict',
+            flowchart: { htmlLabels: true, curve: 'basis' },
+          });
+          for (const el of diagrams) {
+            el.removeAttribute('data-processed');
+            el.textContent = el.getAttribute('data-raw');
+          }
+          await mermaid.run({ nodes: diagrams });
+        };
+        window.__rerenderMermaid = renderAll;
+        await renderAll(document.documentElement.getAttribute('data-theme'));
+      } catch (err) {
+        diagrams.forEach((el) => {
+          el.style.textAlign = 'left';
+          el.style.whiteSpace = 'pre';
+          el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+          el.style.fontSize = '13px';
+        });
+      }
+    }
+  </script>
+</body>
+</html>

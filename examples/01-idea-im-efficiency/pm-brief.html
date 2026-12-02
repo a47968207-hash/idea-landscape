@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>多平台办公群聊未读重点、@提问与待办自动汇总：探索现状速读版</title>
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --surface-muted: #f3f2ee;
+      --text: #1c1e21;
+      --text-secondary: #575b62;
+      --border: #e3e1dc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f0ec;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    html[data-theme="dark"] {
+      --bg: #121417;
+      --surface: #191c20;
+      --surface-muted: #21252b;
+      --text: #e6e8eb;
+      --text-secondary: #9ca3af;
+      --border: #2d323a;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --code-bg: #23272e;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                   "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.82;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .edition-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .edition-tabs a, .edition-tabs span {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .edition-tabs span.current {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+      font-weight: 600;
+    }
+    .edition-tabs a:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface) 60%, transparent);
+    }
+    .fidelity-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .topbar button, .drawer-actions button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .topbar button:hover, .drawer-actions button:hover {
+      border-color: var(--accent);
+      background: var(--surface-muted);
+    }
+    .page-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 88px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 48px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .page-shell {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .toc-sidebar {
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+    .toc-sidebar {
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      padding-right: 8px;
+      font-size: 13.5px;
+      border-right: 1px solid var(--border);
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .toc-list li {
+      margin: 3px 0;
+    }
+    .toc-list li.toc-h3 {
+      padding-left: 14px;
+      font-size: 12.8px;
+    }
+    .toc-list a {
+      display: block;
+      padding: 4px 8px;
+      border-radius: 5px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      line-height: 1.45;
+      transition: color 0.15s, background 0.15s;
+    }
+    .toc-list a:hover {
+      color: var(--text);
+      background: var(--surface-muted);
+    }
+    .toc-list a.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+    main.article-body {
+      max-width: 780px;
+      width: 100%;
+    }
+    main.article-body > h1:first-child {
+      font-size: 28px;
+      line-height: 1.35;
+      margin: 0 0 20px;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.4;
+      margin: 42px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 74px;
+    }
+    h3 {
+      font-size: 17.5px;
+      line-height: 1.45;
+      margin: 26px 0 10px;
+      scroll-margin-top: 74px;
+    }
+    h4 {
+      font-size: 15.5px;
+      margin: 20px 0 8px;
+    }
+    p {
+      margin: 0 0 16px;
+    }
+    ul, ol {
+      margin: 0 0 18px;
+      padding-left: 22px;
+    }
+    li {
+      margin: 6px 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 16px 0 22px;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+    }
+    blockquote, .note, .tip, .important, .warning, .caution {
+      margin: 18px 0 24px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      box-shadow: var(--shadow);
+    }
+    blockquote p:last-child, .note p:last-child, .tip p:last-child,
+    .important p:last-child, .warning p:last-child {
+      margin-bottom: 0;
+    }
+    .note .title, .tip .title, .important .title, .warning .title, .caution .title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 34px 0;
+    }
+    figure.landscape-diagram {
+      margin: 22px 0 26px;
+      padding: 20px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      text-align: center;
+    }
+    .table-wrap {
+      margin: 18px 0 26px;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--surface-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    .drawer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin: 12px 0 16px;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .drawer-actions {
+      display: flex;
+      gap: 8px;
+    }
+    details.evidence-drawer, main.article-body details {
+      margin: 12px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 74px;
+    }
+    details > summary {
+      padding: 12px 16px;
+      font-weight: 600;
+      font-size: 15.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::after {
+      content: "展开详情 +";
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    details[open] > summary::after {
+      content: "收起 −";
+      color: var(--text-secondary);
+    }
+    .drawer-body {
+      padding: 14px 18px 6px;
+    }
+    @media print {
+      .topbar, .toc-sidebar, .drawer-toolbar { display: none; }
+      .page-shell { display: block; padding: 0; }
+      details { open: true; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-meta">
+      <nav class="edition-tabs" aria-label="版本切换"><span class="current">📖 产品经理速读版</span><a href="full-research.html">🔬 查看完整研究版 →</a></nav>
+      <span class="fidelity-badge">同源阅读版 · 与 Markdown 逐字一致</span>
+      <span>源：<code>pm-brief.md</code></span>
+    </div>
+    <div class="topbar-right">
+      <span>2026-11-19 13:26</span>
+      <button type="button" onclick="toggleTheme()" id="theme-btn">切换深色阅读</button>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <aside class="toc-sidebar" aria-label="目录导航">
+      <div class="toc-title">本页目录</div>
+      <ul class="toc-list" id="toc-list">
+        <li class="toc-h2"><a href="#1-目前大家主要怎么做">1. 目前大家主要怎么做？</a></li>
+        <li class="toc-h2"><a href="#2-已经做到哪一步">2. 已经做到哪一步？</a></li>
+        <li class="toc-h2"><a href="#3-仍然有什么不足">3. 仍然有什么不足？</a></li>
+        <li class="toc-h2"><a href="#4-对我的需求有什么启发">4. 对我的需求有什么启发？</a></li>
+        <li class="toc-h3"><a href="#做还是直接用-对我们的价值判断">做还是直接用：对我们的价值判断</a></li>
+        <li class="toc-h3"><a href="#哪些思路值得借过来用">哪些思路值得借过来用</a></li>
+      </ul>
+    </aside>
+
+    <main class="article-body" id="article-root">
+      <h1 id="多平台办公群聊未读重点-提问与待办自动汇总-探索现状速读版">多平台办公群聊未读重点、@提问与待办自动汇总：探索现状速读版</h1>
+<blockquote>
+<p>📖
+<strong>阅读说明</strong>：本文为面向快速理解全局的<strong>产品经理速读版</strong>（默认首读）。如需查阅具体候选清单、费用、使用前提与一手来源出处，请随时切换至配套的
+<a href="full-research.html">《完整研究版》</a>。 🖥️
+<strong>运行环境与模型</strong>：<code>Antigravity (macOS)</code> ·
+主笔模型 <code>Gemini Carbon</code> + 独立盲搜与复核
+<code>gpt-6.2-astra · ultra</code> 实时联网（实测耗时：初稿检索成文约
+<code>15.8 分钟</code> + GPT 两步复核 <code>14.0 分钟</code>［Step1
+<code>280.7s</code> + Step2 <code>560.7s</code>］+ 回源核实与终稿合流
+<code>7.5 分钟</code>）</p>
+</blockquote>
+<hr />
+<h2 id="1-目前大家主要怎么做">1. 目前大家主要怎么做？</h2>
+<p>开完会回来面对十几个群的几百条消息，你真正想知道的其实不是“每个群聊了什么流水账”，而是**「现在还有谁在等我答复或拍板」**。围绕这件事，外界探索出了五种前后配合的做法：</p>
+<figure class="landscape-diagram"><div class="mermaid">flowchart LR
+    A[&quot;动作一：集中查看明确 @我 和点名找我的原消息&quot;] --&gt; B[&quot;动作二：让软件内置个人助手跨群梳理未读、建待办并拟回复草稿&quot;]
+    B --&gt; C[&quot;动作三：专门盯住读过忘回或群里没人接话的提问直到完结&quot;]
+    B -. &quot;工作确实横跨两款以上软件时&quot; .-&gt; D[&quot;动作四：用官方连接工具把不同软件里同一件事的追问合为一条&quot;]
+    C -. &quot;公司锁死后台读取接口时退一步&quot; .-&gt; E[&quot;动作五：用统一聊天窗口或只汇总手机电脑收到的通知横幅&quot;]</div></figure>
+<p>如果漏回主要发生在同一款主力办公软件里，前三种做法就能就地配合解决：先在软件自带的提及收件箱里把明确点名你的事清掉（动作一），再让软件内置的个人助手每天定时把多个群的未读分成“需要我处理”和“只需知道”、顺手拟好回复草稿送给你确认（动作二），对容易“点开看了一眼、被拉去开会忘回”的讨论则靠待解决清单一直留着提醒（动作三）。</p>
+<p>只有当你每天确实同时在两三款聊天软件里被追着问进度时，才需要用到动作四——通过各平台开放给桌面
+AI
+助手的连接工具，把不同软件里围绕同一件事的前后追问合并成一条待办；而要是公司安全后台连连接工具都不批，大家才会退到动作五，靠多合一聊天窗口减少切软件，或者只把手机电脑弹出来的系统通知攒在一起看个大概（<a
+href="full-research.html#二-主要做法与代表成果">查看各类做法详细对比</a>）。</p>
+<hr />
+<h2 id="2-已经做到哪一步">2. 已经做到哪一步？</h2>
+<ul>
+<li><strong>单个软件内部，已经从“挨个群手动点总结”进化到“个人助手主动盯群送草稿”</strong>：飞书的专属工作伙伴已经能每天早上梳理昨日未读与
+<code>@我</code>，还能持续盯住指定重点群里的
+<code>@我</code>、拟好回复话术发给你本人确认；企业微信除了自带智能总结，接入腾讯云联合套件后也能把单聊和群聊未读自动分出“需处理”并转成带提醒的待办；钉钉悟空提供了跨群整理
+<code>@我</code> 和定时推送群决定的现成指令；Slack 则有全免费开放的
+<code>Activity</code> 提及收件箱和能在输入框拟稿的
+<code>Slackbot</code>（<a
+href="full-research.html#2-1-在单个办公软件里-让内置个人助手跨群梳理未读-建待办并拟回复草稿">查看各家内置助手详情</a>）。</li>
+<li><strong>“读过忘回”与“跨软件追问同一件事”都有了现成样板</strong>：针对消息点开后红点消失却忘了回的痛点，已有开源桌面应用专门把
+Slack
+里还没答复完的讨论留成清单，直到你手动标为已解决；跨软件方面，Claude
+官方工作流教程已经跑通把 Slack、Teams
+和邮件里围绕同一件事的讨论合并成一项，只给需要你本人回复的事附三句话以内的草稿（<a
+href="full-research.html#2-2-在重点工作群里加装防漏回跟进工具-或把-读过但没回完-的讨论单独留存">查看未解决讨论留存与跨应用合并详情</a>）。</li>
+<li><strong>国内多平台连接刚刚起步，但还没有一款四端齐备的现成产品</strong>：飞书、钉钉、企业微信今年都放出了官方命令行连接工具，开源社区也出现了把这三家放进同一块桌面看板识别待回复与延期风险的早期软件；但截至目前，还没有核实到任何一款有公开落地案例的成品，能同时按你本人的真实未读状态把飞书、钉钉、企业微信和
+Slack 四端消息稳稳收拢到一起（<a
+href="full-research.html#2-3-用官方命令行-mcp-连接器或跨应用工作流-把多款软件的待办捞到一处">查看国内连接工具与看板进展</a>）。</li>
+</ul>
+<hr />
+<h2 id="3-仍然有什么不足">3. 仍然有什么不足？</h2>
+<ul>
+<li><strong>跨软件捞消息的最大阻碍是「公司管理员权限、席位门槛与未读状态偏差」</strong>：钉钉的官方连接工具明确要求企业管理员授权；企业微信跨群分拣未读的企业联合套件需要公司按席位采购开通，官方免费命令行只管发通知或面临后台消息授权短期过期问题；哪怕是对个人授权最友好的飞书命令行，拉普通群历史时话题子回复需要额外补拉，近期还有真实用户反馈客户端显示未读的消息被接口返回成已读。至于海外多合一收件箱
+Beeper，在你提到的四款软件里只支持 Slack，完全不支持飞书、钉钉和企微（<a
+href="full-research.html#4-9-飞书-钉钉-企业微信官方命令行工具-lark-cli-dingtalk-workspace-cli-wecom-cli">查看三家官方工具的实际权限与问题记录</a>）。</li>
+<li><strong>靠手机电脑通知栏摘要，管不住「免打扰大群」</strong>：无论是苹果自带的通知摘要（在国内还有设备购买地与账号地区限制）还是安卓开源通知汇总应用，都只能看到真正弹出来的通知文字。平时消息最多、被你设成静音免打扰的工作大群根本不弹窗，通知开了隐藏详情或后来在电脑上聊过的内容也会缺席（<a
+href="full-research.html#4-13-apple-intelligence-通知摘要-android-jist-与个人微信本地工具边界说明">查看系统通知与本地工具边界</a>）。</li>
+<li><strong>「不点名的含蓄催办」与「同事已代答」准不准仍缺实测对比</strong>：中文群里没人
+<code>@你</code>、只发一句“这块看这周能不能定”，或者别人问完五分钟后你搭档已经替你答复了，现有内置助手到底会漏掉多少、会不会把已答复的事反复拿来催你，目前各家都没有公开横向实测数据（<a
+href="full-research.html#4-14-本次检索范围-双模复核状态与未知项说明">查看检索覆盖与未知项说明</a>）。</li>
+</ul>
+<hr />
+<h2 id="4-对我的需求有什么启发">4. 对我的需求有什么启发？</h2>
+<h3 id="做还是直接用-对我们的价值判断">做还是直接用：对我们的价值判断</h3>
+<p>先别从头自研跨四个软件的汇总小工具，也别一上来就装命令行连接器——第一步先试你消息最多的那款软件里现成的跨群个人助手（比如飞书专属工作伙伴、钉钉悟空、企微自带智能总结或公司已开的智能助理、Slack
+的免费 <code>Activity</code>
+视图）。最小试验不用等好几天，就拿你今天刚开完的一场会、挑最忙的两个群核对一次：看现成助手能不能找齐一条明确
+<code>@我</code>
+的提问、一条没点名但归你拍板的事，以及一条同事已经替你答复过的请求，并能点回原话确认；能找对就直接用现成功能停手。只有当你平时确实同时横跨两款以上软件、反复漏掉跨软件追问或“读过忘回”的事，且实测确认公司后台允许读取群消息时，才值得用官方连接工具针对那一个具体缺口补功能——同时要把授权到期续签、补拉话题串回复以及核对未读状态偏差算进日常维护精力里。<a
+href="full-research.html#对当前需求的价值判断">查看详细价值判断与候选对比</a>（已经
+GPT 独立复核 · 部分核查）</p>
+<h3 id="哪些思路值得借过来用">哪些思路值得借过来用</h3>
+<ul>
+<li><strong>把「我还没看」和「事情还没答复完」分开记，提醒前先扫一眼后面有没有人代答</strong>：点开消息红点就消失最容易导致忘回；借鉴开源待处理清单和追问机器人的做法，只要讨论还没人给出实质答复就继续留着，但在下次提醒你之前先读一下那条消息后面的回复——如果是“收到晚点看”就保留，如果同事已经替你拍板答复了就请你自己点确认完结（<a
+href="full-research.html#借鉴点-1-把-我还没读-和-对方还在等我答复-分开记-提醒前先看后续楼层有没有人代答">查看未解决留存与后续核对设计</a>）。</li>
+<li><strong>跨多个群或软件时，按「同一件事」合并追问，只拟一份简短草稿</strong>：借鉴跨应用汇总教程的做法，同事先在大群问发版时间、又在私聊或另一个软件催同一件事时，清单里合并成一条待拍板事项，同时保留两处原话链接，只附一份简短回复草稿，且原文没提日期时绝不让草稿擅自替你承诺时间（<a
+href="full-research.html#借鉴点-2-跨多个群或软件时-把围绕-同一件事-的前后追问合并成一条待办">查看按事项合并思路</a>）。</li>
+<li><strong>对付不点名的含蓄催办，在自己带的群里约一个顺手表情符号当暗号</strong>：与其让
+AI 苦猜哪句客套话是在催你拍板，不如借鉴团队聊天研究原型与 Slack
+的表情触发做法，在核心项目群约好一个平时不乱用的表情（比如图钉
+📌），谁发完需要你拍板的事顺手点一下这个表情，就能稳稳连着原话收进待办清单（<a
+href="full-research.html#借鉴点-3-对付-不点名的含蓄催办-在核心群约定一个顺手表情符号当暗号">查看表情标记做法详情</a>）。</li>
+<li><strong>回复只存草稿不自动代发，并在清单底部写明「这次漏读了哪个群」</strong>：拍板回复永远留给本人看清原话后再按发送；同时一旦某个群因为授权过期或条数上限没读到，必须在提醒底部明白标出“本次未读到某某群”，免得看着空清单误以为今天没人找你（<a
+href="full-research.html#借鉴点-4-只存回复草稿或复制文本-并在清单底部诚实注明-这次有哪些群没读到">查看草稿安全与漏读提示详情</a>）。</li>
+</ul>
+<hr />
+<blockquote>
+<p>🔗
+<strong>查看详细项目与证据</strong>：全部候选工具的功能对比、费用边界、运行条件与检索覆盖范围，见
+<a href="full-research.html">《完整研究版》</a>。</p>
+</blockquote>
+
+    </main>
+  </div>
+
+  <script>
+    function toggleAllDrawers(openState) {
+      document.querySelectorAll('main.article-body details').forEach((el) => {
+        el.open = openState;
+      });
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      document.getElementById('theme-btn').textContent =
+        next === 'dark' ? '切换浅色阅读' : '切换深色阅读';
+      if (window.__rerenderMermaid) window.__rerenderMermaid(next);
+    }
+
+    function expandHashTarget() {
+      if (!window.location.hash) return;
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = document.getElementById(id);
+      if (!target) return;
+      if (target.tagName.toLowerCase() === 'details') target.open = true;
+      const parentDetails = target.closest('details');
+      if (parentDetails) parentDetails.open = true;
+    }
+    window.addEventListener('DOMContentLoaded', expandHashTarget);
+    window.addEventListener('hashchange', expandHashTarget);
+
+    document.querySelectorAll('#toc-list a').forEach((link) => {
+      link.addEventListener('click', () => {
+        const id = decodeURIComponent(link.getAttribute('href').slice(1));
+        const target = document.getElementById(id);
+        if (!target) return;
+        if (target.tagName.toLowerCase() === 'details') target.open = true;
+        const parentDetails = target.closest('details');
+        if (parentDetails) parentDetails.open = true;
+      });
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-list a'));
+    const observed = tocLinks
+      .map((a) => document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))))
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && observed.length > 0) {
+      const spy = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.id;
+              tocLinks.forEach((a) => {
+                a.classList.toggle('active', decodeURIComponent(a.getAttribute('href').slice(1)) === id);
+              });
+            }
+          });
+        },
+        { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
+      );
+      observed.forEach((el) => spy.observe(el));
+    }
+  </script>
+
+  <script type="module">
+    const diagrams = Array.from(document.querySelectorAll('.mermaid'));
+    diagrams.forEach((el) => el.setAttribute('data-raw', el.textContent));
+
+    if (diagrams.length > 0) {
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+        const mermaid = mod.default;
+        const renderAll = async (themeMode) => {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: themeMode === 'dark' ? 'dark' : 'neutral',
+            securityLevel: 'strict',
+            flowchart: { htmlLabels: true, curve: 'basis' },
+          });
+          for (const el of diagrams) {
+            el.removeAttribute('data-processed');
+            el.textContent = el.getAttribute('data-raw');
+          }
+          await mermaid.run({ nodes: diagrams });
+        };
+        window.__rerenderMermaid = renderAll;
+        await renderAll(document.documentElement.getAttribute('data-theme'));
+      } catch (err) {
+        diagrams.forEach((el) => {
+          el.style.textAlign = 'left';
+          el.style.whiteSpace = 'pre';
+          el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+          el.style.fontSize = '13px';
+        });
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>把播客、长视频或会议录音变成图文笔记和知识卡片：先验探索与现状综述（完整研究版）</title>
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --surface-muted: #f3f2ee;
+      --text: #1c1e21;
+      --text-secondary: #575b62;
+      --border: #e3e1dc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f0ec;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    html[data-theme="dark"] {
+      --bg: #121417;
+      --surface: #191c20;
+      --surface-muted: #21252b;
+      --text: #e6e8eb;
+      --text-secondary: #9ca3af;
+      --border: #2d323a;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --code-bg: #23272e;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                   "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.82;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .edition-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .edition-tabs a, .edition-tabs span {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .edition-tabs span.current {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+      font-weight: 600;
+    }
+    .edition-tabs a:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface) 60%, transparent);
+    }
+    .fidelity-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .topbar button, .drawer-actions button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .topbar button:hover, .drawer-actions button:hover {
+      border-color: var(--accent);
+      background: var(--surface-muted);
+    }
+    .page-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 88px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 48px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .page-shell {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .toc-sidebar {
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+    .toc-sidebar {
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      padding-right: 8px;
+      font-size: 13.5px;
+      border-right: 1px solid var(--border);
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .toc-list li {
+      margin: 3px 0;
+    }
+    .toc-list li.toc-h3 {
+      padding-left: 14px;
+      font-size: 12.8px;
+    }
+    .toc-list a {
+      display: block;
+      padding: 4px 8px;
+      border-radius: 5px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      line-height: 1.45;
+      transition: color 0.15s, background 0.15s;
+    }
+    .toc-list a:hover {
+      color: var(--text);
+      background: var(--surface-muted);
+    }
+    .toc-list a.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+    main.article-body {
+      max-width: 780px;
+      width: 100%;
+    }
+    main.article-body > h1:first-child {
+      font-size: 28px;
+      line-height: 1.35;
+      margin: 0 0 20px;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.4;
+      margin: 42px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 74px;
+    }
+    h3 {
+      font-size: 17.5px;
+      line-height: 1.45;
+      margin: 26px 0 10px;
+      scroll-margin-top: 74px;
+    }
+    h4 {
+      font-size: 15.5px;
+      margin: 20px 0 8px;
+    }
+    p {
+      margin: 0 0 16px;
+    }
+    ul, ol {
+      margin: 0 0 18px;
+      padding-left: 22px;
+    }
+    li {
+      margin: 6px 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 16px 0 22px;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+    }
+    blockquote, .note, .tip, .important, .warning, .caution {
+      margin: 18px 0 24px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      box-shadow: var(--shadow);
+    }
+    blockquote p:last-child, .note p:last-child, .tip p:last-child,
+    .important p:last-child, .warning p:last-child {
+      margin-bottom: 0;
+    }
+    .note .title, .tip .title, .important .title, .warning .title, .caution .title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 34px 0;
+    }
+    figure.landscape-diagram {
+      margin: 22px 0 26px;
+      padding: 20px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      text-align: center;
+    }
+    .table-wrap {
+      margin: 18px 0 26px;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--surface-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    .drawer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin: 12px 0 16px;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .drawer-actions {
+      display: flex;
+      gap: 8px;
+    }
+    details.evidence-drawer, main.article-body details {
+      margin: 12px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 74px;
+    }
+    details > summary {
+      padding: 12px 16px;
+      font-weight: 600;
+      font-size: 15.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::after {
+      content: "展开详情 +";
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    details[open] > summary::after {
+      content: "收起 −";
+      color: var(--text-secondary);
+    }
+    .drawer-body {
+      padding: 14px 18px 6px;
+    }
+    @media print {
+      .topbar, .toc-sidebar, .drawer-toolbar { display: none; }
+      .page-shell { display: block; padding: 0; }
+      details { open: true; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-meta">
+      <nav class="edition-tabs" aria-label="版本切换"><a href="pm-brief.html">← 📖 产品经理速读版</a><span class="current">🔬 完整研究版</span></nav>
+      <span class="fidelity-badge">同源阅读版 · 与 Markdown 逐字一致</span>
+      <span>源：<code>full-research.md</code></span>
+    </div>
+    <div class="topbar-right">
+      <span>2026-11-19 13:29</span>
+      <button type="button" onclick="toggleTheme()" id="theme-btn">切换深色阅读</button>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <aside class="toc-sidebar" aria-label="目录导航">
+      <div class="toc-title">本页目录</div>
+      <ul class="toc-list" id="toc-list">
+        <li class="toc-h2"><a href="#一-探索现状综述">一、探索现状综述</a></li>
+        <li class="toc-h2"><a href="#二-主要做法与代表成果">二、主要做法与代表成果</a></li>
+        <li class="toc-h3"><a href="#2-1-做法一-在平时开会或听节目的软件里直接看摘要-点哪句就跳回哪秒听原话">2.1
+做法一：在平时开会或听节目的软件里直接看摘要，点哪句就跳回哪秒听原话</a></li>
+        <li class="toc-h3"><a href="#2-2-做法二-手头本来就有课件或讲义时-把录音和原课件按页配在一起并直接出题">2.2
+做法二：手头本来就有课件或讲义时，把录音和原课件按页配在一起并直接出题</a></li>
+        <li class="toc-h3"><a href="#2-3-做法三-只有视频链接或录屏时-自动截取课件翻页或每一步鼠标点击配进文字">2.3
+做法三：只有视频链接或录屏时，自动截取课件翻页或每一步鼠标点击配进文字</a></li>
+        <li class="toc-h3"><a href="#2-4-做法四-边听边按一下耳机或敲几个词定重点-再让系统结合录音补齐前后文">2.4
+做法四：边听边按一下耳机或敲几个词定重点，再让系统结合录音补齐前后文</a></li>
+        <li class="toc-h3"><a href="#2-5-做法五-把多场访谈或会议里聊到同一个问题的原话并排放在一起核对">2.5
+做法五：把多场访谈或会议里聊到同一个问题的原话并排放在一起核对</a></li>
+        <li class="toc-h3"><a href="#2-6-做法六-把整理好的录音或文字改写成多张社交分享图片卡">2.6
+做法六：把整理好的录音或文字改写成多张社交分享图片卡</a></li>
+        <li class="toc-h2"><a href="#三-与你的需求有什么关系">三、与你的需求有什么关系</a></li>
+        <li class="toc-h3"><a href="#3-1-直接试用与组合采用路径">3.1 直接试用与组合采用路径</a></li>
+        <li class="toc-h3"><a href="#3-2-思路拓宽与可借鉴设计">3.2 思路拓宽与可借鉴设计</a></li>
+        <li class="toc-h2"><a href="#四-完整项目与证据详情">四、完整项目与证据详情</a></li>
+        <li class="toc-h3"><a href="#4-1-通义听悟-阿里云">4.1 通义听悟（阿里云）</a></li>
+        <li class="toc-h3"><a href="#4-2-腾讯会议智能录制-notion-ai-会议速记与飞书妙记-办公协作内置能力">4.2
+腾讯会议智能录制、Notion AI 会议速记与飞书妙记（办公协作内置能力）</a></li>
+        <li class="toc-h3"><a href="#4-3-remnote-录音配原课件与闪卡一体化学习软件">4.3
+RemNote（录音配原课件与闪卡一体化学习软件）</a></li>
+        <li class="toc-h3"><a href="#4-4-trupeer-与-scribe-软件操作录屏转分步图文说明">4.4 Trupeer 与
+Scribe（软件操作录屏转分步图文说明）</a></li>
+        <li class="toc-h3"><a href="#4-5-apple-播客原生文本-小宇宙-app-含-plus-会员功能">4.5 Apple
+播客原生文本 &amp; 小宇宙 App（含 PLUS 会员功能）</a></li>
+        <li class="toc-h3"><a href="#4-6-bibigpt-多平台音视频总结与图文改写工具">4.6
+BibiGPT（多平台音视频总结与图文改写工具）</a></li>
+        <li class="toc-h3"><a href="#4-7-jefferyhcool-bilinote-开源-ai-视频图文笔记工具">4.7
+JefferyHcool/BiliNote（开源 AI 视频图文笔记工具）</a></li>
+        <li class="toc-h3"><a href="#4-8-rimagination-bili-note-jimmysadek-video-fetcher-to-markdown-与-visual-transcripts-脚本技能与板书原型">4.8
+Rimagination/bili-note、JimmySadek/video-fetcher-to-markdown 与 Visual
+Transcripts（脚本技能与板书原型）</a></li>
+        <li class="toc-h3"><a href="#4-9-podwise-播客结构化精读与知识库同步工具">4.9
+Podwise（播客结构化精读与知识库同步工具）</a></li>
+        <li class="toc-h3"><a href="#4-10-snipd-readwise-与-snipo-听看时随手标记-间隔复习组合">4.10
+Snipd、Readwise 与 Snipo（听看时随手标记 + 间隔复习组合）</a></li>
+        <li class="toc-h3"><a href="#4-11-memo-ai-桌面端音视频转写与双语字幕整理软件">4.11 Memo
+AI（桌面端音视频转写与双语字幕整理软件）</a></li>
+        <li class="toc-h3"><a href="#4-12-google-gemini-notebook-原-notebooklm-与得到大脑-原-get-笔记">4.12
+Google Gemini Notebook（原 NotebookLM）与得到大脑（原 Get 笔记）</a></li>
+        <li class="toc-h3"><a href="#4-13-granola-meetily-anarlog-与-plaud-note-人先标重点与隐私本机会议方案">4.13
+Granola、Meetily、Anarlog 与 Plaud
+Note（人先标重点与隐私本机会议方案）</a></li>
+        <li class="toc-h3"><a href="#4-14-md2card-两站点区分-流光卡片-headliner-eddy-与-dovetail-下游制卡与跨场归档">4.14
+Md2Card（两站点区分）、流光卡片、Headliner Eddy 与
+Dovetail（下游制卡与跨场归档）</a></li>
+        <li class="toc-h3"><a href="#4-15-本次检索范围-通道状态与未知项说明">4.15
+本次检索范围、通道状态与未知项说明</a></li>
+      </ul>
+    </aside>
+
+    <main class="article-body" id="article-root">
+      <h1 id="把播客-长视频或会议录音变成图文笔记和知识卡片-先验探索与现状综述-完整研究版">把播客、长视频或会议录音变成图文笔记和知识卡片：先验探索与现状综述（完整研究版）</h1>
+<blockquote>
+<p>🔬
+<strong>阅读说明</strong>：本文为包含完整候选对比、使用条件与一手来源的<strong>完整研究版</strong>（全程用通俗直白的语言说明路线与细节）。若只想花
+3 分钟了解全局脉络而不看具体项目清单，可先阅读配套的 <a
+href="pm-brief.html">《产品经理速读版》</a>。 🖥️
+<strong>运行环境与模型</strong>：<code>Antigravity (macOS)</code> ·
+主笔模型 <code>Gemini Carbon</code> + 独立盲搜与复核
+<code>gpt-6.2-astra · ultra</code>
+实时联网（实测耗时明细：初稿检索成文约 <code>12.9 分钟</code> + GPT
+两步复核 <code>14.7 分钟</code>［Step1 <code>363.1s</code> 检索 124 次 +
+Step2 <code>519.8s</code> 检索 48 次］+ 终稿回源核实与合流
+<code>8.9 分钟</code>）</p>
+</blockquote>
+<hr />
+<h2 id="一-探索现状综述">一、探索现状综述</h2>
+<p>把一两个小时的播客、课程与演示长视频、或者会议录音变成好读的图文笔记和知识卡片，目前市面上已经有大批直接可用的成熟功能与专门产品。全面核查下来最核心的结论是：<strong>大家做出来的东西之所以差别很大，关键取决于两件事——第一，你手头除了声音之外还有什么画面材料（只有音频/字幕、手里本来就有原版课件、还是录下了软件操作屏幕）；第二，你最后做出来的图文和卡片打算怎么用（快速跳回某句原话核实、让别人照着截图重做一遍操作、做成先答后看的题目考自己、还是排成竖版多图发社交平台）。</strong></p>
+<figure class="landscape-diagram"><div class="mermaid">flowchart LR
+    subgraph S1[&quot;第一步：怎么挑重点、配画面&quot;]
+        M1[&quot;整集自动分章节列问答，点句子跳回原声&quot;]
+        M2[&quot;把录音和手头已有的原课件或白板照片按页配好&quot;]
+        M3[&quot;从视频里自动抓翻页课件或每次鼠标点击的截图&quot;]
+        M4[&quot;听众先按键或写几个词标重点，系统再用录音补全&quot;]
+        M5[&quot;把多场谈话里聊同一个问题的原话并排放在一起&quot;]
+    end
+
+    subgraph S2[&quot;第二步：做成哪种成品&quot;]
+        O1[&quot;带时间点的图文回顾笔记与会议决定清单&quot;]
+        O2[&quot;别人能照着一步步点的软件操作指南&quot;]
+        O3[&quot;先自己想答案、再翻面核对的复习问答卡&quot;]
+        O4[&quot;适合发社交平台的单页信息图或多张竖版分享卡&quot;]
+    end
+
+    M1 --&gt; O1
+    M2 --&gt; O1
+    M2 --&gt; O3
+    M3 --&gt; O1
+    M3 --&gt; O2
+    M4 --&gt; O1
+    M4 --&gt; O3
+    M5 --&gt; O1
+    O1 -. &quot;若原工具不带排版，再把文字交给卡片工具切图&quot; .-&gt; O4</div></figure>
+<p>从各做法的分工来看，<strong>同一个产品往往已经能包办好几步，未必都要拿好几个软件拼着用</strong>。比如手头有老师发的
+PDF 课件和课堂录音时，学习笔记软件（如
+RemNote）自己就能把每一页课件跟录音绑在一起，还能顺手拿某句讲解出复习题；想把中文录音直接做成几张竖版分享图，手机笔记应用（如得到大脑会员版）里已经内置了改写文稿再一键导出长图或多图的功能；只有在原工具只出纯文字或
+Markdown、而你又想要特定风格的社交海报时，才需要再接一步专门的文字转图片卡小工具。</p>
+<p>从目前真实做到的程度来看，<strong>“有清晰字幕或安静录音时按话题分章节、从一句摘要点回原声核对、投屏占满主画面时提取每页课件、把软件点击录屏拆成带截图的操作步骤、以及从文字生成复习题或单页信息图”<strong>都已经是公开上线、打开就能试的现成功能。但必须把</strong>“功能已经上线”和“任何素材丢进去都不出错”严格分开</strong>：目前没有任何公开同题盲测能给各家在嘈杂中文会议或中英混杂播客里的准确率排名次，遇到画面复杂或说话绕弯时，生成结果依然离不开人工核对。</p>
+<p>综合产品限制说明、用户使用手册与公开学术实验，目前全行业最确凿的<strong>四个卡点</strong>集中在：</p>
+<ol type="1">
+<li><strong>声音里本来就没说出画面信息，或者画面一乱就配不准图</strong>：如果只把公开视频链接交给只读字幕的工具（如
+Google Gemini Notebook 导入 YouTube
+链接），屏幕上没念出口的数字和图表根本不会进笔记；哪怕用了看视频抽图的工具，阿里云官方文档也明确写明要求“PPT
+占主要画面”，一旦讲师走到投影前遮挡、在黑板上逐行手写公式，或者软件演示时菜单弹窗一闪而过，就很容易漏截关键画面或截慢半拍。</li>
+<li><strong>说话人中途改口、随口提议与带前提条件的结论最容易被摘要抹平</strong>：播客对谈和开会讨论里经常出现“先提一个设想、十分钟后又推翻”或者“这个结论只在某种条件下成立”。公开的播客与会议摘要研究均观察到，AI
+写出的摘要读起来往往很通顺，却容易把“某人随口提议”写成“大家已经拍板决定”，或者把关键的适用前提删掉；因此<strong>能不能点一下摘要直接回听当时那几秒原话</strong>，比摘要排版漂不漂亮重要得多。</li>
+<li><strong>做出了复习卡片不代表卡片没编造，也不等于真记住了</strong>：把课程录音一键生成几十张问答卡很容易，但
+2026 年发表在《BMC Medical
+Education》上的一项医学院真实课程实验（Khurana
+等人）测量发现，即便在表现最好的一组设置下，AI 生成的复习卡里仍平均每 21
+张出现 1
+张编造内容，约五分之一（21.5%）因为一张卡塞进太多或太少信息需要人工修改；虽然约四分之三使用卡片的学生觉得省下了整理时间，但用不用这批卡片在考试成绩上并未拉开显著差距。把几千字笔记或一堆卡片存进软件，如果不去核对和主动回忆，很容易停留在“存过就算学过”。</li>
+<li><strong>平台读取限制、文件搬运与数据上云顾虑</strong>：不少视频和播客平台限制外部服务器直接抓取，工具要么只能读公开带字幕的视频，要么得让用户在自己电脑浏览器里装插件读取已登录页面的现有字幕；自己部署开源工具时，生成的文字笔记和引用的本地截图往往分开存放，换个软件打开还得处理图片路径；而在公司内部开会场景下，“电脑本机直接收音（不往会议室塞机器人）”不代表“数据不出本机”，部分热门工具仍然把录音发到云端服务器转写和总结，有保密要求时必须逐项核对转写和总结分别跑在哪里。</li>
+</ol>
+<hr />
+<h2 id="二-主要做法与代表成果">二、主要做法与代表成果</h2>
+<h3 id="2-1-做法一-在平时开会或听节目的软件里直接看摘要-点哪句就跳回哪秒听原话">2.1
+做法一：在平时开会或听节目的软件里直接看摘要，点哪句就跳回哪秒听原话</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：不用额外导出文件，直接在开会软件、云盘助手或播客播放器里把录音转成带时间点的文字，按话题拆好章节、列出关键问答和待办任务；看纪要拿不准某项决定到底定没定时，点一下那行字就能直接播放当时的原话。最适合线上会议复盘、快速筛选一期长播客值不值得细听。</li>
+<li><strong>代表项目与实际差别</strong>：
+<ul>
+<li><strong><a
+href="https://meeting.tencent.com/support/topic/2228/index.html">腾讯会议智能录制</a></strong>
+与 <strong><a
+href="https://www.notion.com/zh-cn/help/ai-meeting-notes">Notion AI
+会议速记</a></strong>
+代表了办公与协作软件内置的新水准：腾讯会议开启云录制与智能录制后，会后直接生成摘要、分段纪要和待办，<strong>点某一段纪要就能直接播放对应的原声片段</strong>，还能在线改字、换纪要模板或一键复制成
+Markdown；Notion AI
+速记既能录实时会议（带参会者知情同意提示）也能传已有录音，把鼠标移到摘要的引用标记上就能预览原话并跳到对应转写行。<strong><a
+href="https://www.feishu.cn/product/minutes">飞书妙记</a></strong>
+同样支持音字同步跳转与划词评论（飞书官方公开文章提及注册用户基础额度含每月
+300
+分钟转写与有限篇数的智能纪要，具体各商业版本超额细则以飞书后台为准）。</li>
+<li><strong><a href="https://tingwu.aliyun.com/">通义听悟</a></strong>
+适合处理手头已有的长录音和投屏录像：支持区分发言人、章节速览、提取待办与思维导图，并且能在<strong>投屏
+PPT 占主要画面且无人物走动遮挡</strong>的视频里，自动把每页 PPT
+截下来配上该页讲解摘要，导出 Word、PDF 或 PPT。</li>
+<li><strong>播客软件内置能力</strong>正在补齐基础体验：<strong><a
+href="https://www.xiaoyuzhoufm.com/">小宇宙 App</a></strong> 已在官方
+PLUS 会员中提供<strong>整集 AI 播客总结、收藏时点（支持 iOS
+锁屏顺手标记当前秒数）与私人笔记</strong>，已有会员想快速看单集大纲或记下某个时间点可以直接留在播放器里完成；<strong><a
+href="https://podcasters.apple.com/zh-cn/support/5316-transcripts-on-apple-podcasts">Apple
+播客</a></strong>
+免费提供文本搜索、点句播放和带来源链接的摘录复制（单次最多复制 200
+个单词），并支持给符合条件的英文节目自动分章节，但官方自动生成文本目前覆盖语种有限，中文节目若创作者未自行提供字幕则通常无法直接看全文。</li>
+</ul></li>
+</ul>
+<h3 id="2-2-做法二-手头本来就有课件或讲义时-把录音和原课件按页配在一起并直接出题">2.2
+做法二：手头本来就有课件或讲义时，把录音和原课件按页配在一起并直接出题</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：上课、听讲座或参加培训时，讲师往往本来就发了
+PDF 或 PPT
+课件。与其录完视频再去画面里费劲截图，这类工具直接让你把原版课件和现场录音一起放进去——讲到哪一页就自动（或随手点一下）跟哪段录音绑在一起，遇到没在课件上的板书还能当场拍张照片插进时间线，听完直接拿某句讲解或某一章生成先答后看的复习题或单页信息图。</li>
+<li><strong>代表项目与实际差别</strong>：
+<ul>
+<li><strong><a
+href="https://help.remnote.com/en/articles/14498332-recording-and-transcribing-lectures">RemNote</a></strong>
+把“听课录音 + 原版课件 +
+复习闪卡”串成了一条完整闭环：既可以当场录音（选“录完再转写”消耗的 AI
+点数大约只有实时边录边转的十分之一，免费账户每月送 250
+点），也可以上传手机或其他设备录好的音频；上传老师发的 PDF 或 PPT
+后，看课件某一页就能回听当时的讲解，看转写句子也能跳回对应课件页，并且能直接从整场录音、某个章节或单独一句话生成复习问答卡。</li>
+<li><strong><a
+href="https://support.google.com/gemininotebook/answer/16215270?hl=en">Google
+Gemini Notebook（原 NotebookLM）</a></strong> 适合把录音、PDF
+课件、网页和公开且带字幕的 YouTube
+链接放进同一个资料夹里整理（免费版每个笔记本可放 50
+个来源）。在右侧生成面板里，一方面可以指定难度和考查重点生成<strong>复习闪卡与随堂测验</strong>（支持只重练答错的题，也能把闪卡导出成
+CSV 表格转存到 Anki
+等软件）；另一方面还能直接根据资料画出一张**单页信息图（Infographic）**并下载
+PNG 图片（Google
+官方帮助页同时明确提醒，自动画出的信息图可能带有视觉或事实差错，使用前需核对）。</li>
+</ul></li>
+</ul>
+<h3 id="2-3-做法三-只有视频链接或录屏时-自动截取课件翻页或每一步鼠标点击配进文字">2.3
+做法三：只有视频链接或录屏时，自动截取课件翻页或每一步鼠标点击配进文字</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：当你手里没有原版课件、只有一条在线视频链接或一段软件操作录屏时，就得从视频画面里把关键图抠出来。目前这里分成了两条很不一样的细支：一支针对<strong>知识讲解与评测视频</strong>，先读平台现有字幕或转写声音写出分段笔记，再去对应秒数把画面截下来插进段落旁；另一支专门针对<strong>软件操作演示录屏</strong>，识别录屏里每一次点击和界面切换，整理成“第一步点哪里、看到什么画面”的操作说明书。</li>
+<li><strong>代表项目与实际差别</strong>：
+<ul>
+<li><strong>专门把软件录屏变成操作说明书</strong>：<strong><a
+href="https://www.trupeer.ai/features/documentation">Trupeer</a></strong>
+允许直接上传一段已经录好的软件演示视频（也支持浏览器直接录，10
+天免费试用期内单段录制上限为 5 分钟，Pro 版约
+<code>$49/月</code>），自动识别操作动作拆成分步说明，给每一步配上视频帧截图，写作者可以随时改字、换一张更准的截图，再导出
+PDF 或嵌入帮助中心；如果是你自己一边操作一边做教程，<strong><a
+href="https://support.scribehow.com/hc/en-us/articles/8951146003741-New-User-Guide-Scribe-101">Scribe</a></strong>（记录
+Chrome/Edge 网页操作免费，记录电脑桌面软件需 Pro
+或企业版）会在你每次鼠标点击和按键时直接记下准确位置生成图文步骤，比事后从长视频里猜哪一秒该截图更稳。</li>
+<li><strong>多平台长视频转带截图笔记</strong>：在线产品 <strong><a
+href="https://bibigpt.co/">BibiGPT</a></strong> 支持粘贴 B
+站、YouTube、小红书、播客等链接（公开套餐说明免费注册送 120
+分钟，同时限最多 3 个视频、单个最长 30 分钟；Plus 版
+<code>$19.8/月</code> 含小红书等图文改写与笔记软件同步；Pro 版
+<code>$34.8/月</code> 增加视频画面内容理解）；开源软件 <strong><a
+href="https://github.com/JefferyHcool/BiliNote">JefferyHcool/BiliNote</a></strong>（MIT
+协议，提供桌面端、Docker 与浏览器插件）在 B
+站支持通过浏览器插件直接读取用户已登录页面里的现有字幕，在 YouTube
+有字幕时跳过音频下载，自动生成插入原片截图与回跳链接的 Markdown
+笔记。</li>
+<li><strong>装在 AI
+编程助手里的开源脚本与学术板书探索</strong>：<strong><a
+href="https://github.com/Rimagination/bili-note">Rimagination/bili-note</a></strong>（专攻
+B 站视频与图文，抓取字幕和评论区，开启看图功能后会把最多 12
+张画面排成一张 <code>4×3</code> 小图辅助写包含概念卡与自测题的笔记）与
+<strong><a
+href="https://github.com/JimmySadek/video-fetcher-to-markdown">JimmySadek/video-fetcher-to-markdown</a></strong>（把
+YouTube、TikTok、Instagram
+等视频存成带字幕、章节、作者信息和短视频画面缩略图的 Obsidian
+笔记）适合已经在用命令行 AI
+助手的人；而针对最难的“老师在黑板上逐行写公式”，MIT 研究原型 <strong><a
+href="https://people.csail.mit.edu/hishin/projects/visual_transcripts/abstract.html">Visual
+Transcripts</a></strong>
+尝试把板书里的公式、图形和文字行拆开并匹配对应讲解句，但目前仍停留在研究演示阶段。</li>
+</ul></li>
+</ul>
+<h3 id="2-4-做法四-边听边按一下耳机或敲几个词定重点-再让系统结合录音补齐前后文">2.4
+做法四：边听边按一下耳机或敲几个词定重点，再让系统结合录音补齐前后文</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：专门解决“整场全自动总结抓不住我个人真正关心的细节”。核心是由听众或参会者自己给出信号——听播客时按三下耳机、看视频教程时点一下截当前画面、现场开会时按一下录音卡按键或拍张照片、或者在电脑记事本里敲几句自己关心的疑问和结论，系统再去刚才那段录音里把完整的原话和上下文补齐。</li>
+<li><strong>代表项目与实际差别</strong>：
+<ul>
+<li><strong><a
+href="https://www.snipd.com/all-features">Snipd</a></strong>（免费版 AI
+处理限每周 2 期，Premium
+<code>$6.99/月</code>）让你在路上听播客时三击耳机就把附近那段话存成带原声、文字和三句要点的片段，<strong>应用内自带每日间隔回顾，也能直接生成带嘉宾信息的引语分享卡</strong>，或同步到
+<strong><a
+href="https://docs.readwise.io/highlights/guides/mastery">Readwise</a></strong>（注：Readwise
+的 Highlights 档年付折合 <code>$7.99/月</code> 已含每日回顾与制卡，含
+Reader 阅读器全套为 <code>$9.99/月</code>；在 Readwise
+里做问答卡需要人工挑出摘录并填写问题，并非同步过去就全自动变考题）。看在线视频课程时，浏览器插件
+<strong><a href="https://snipo.io/">Snipo</a></strong>
+则支持看中哪帧画面手动点一下，把带时间点的笔记和当前截图存进
+Notion，或用 AI 制卡导出到 Anki。</li>
+<li><strong>现场与线上开会场景</strong>：录音硬件 <strong><a
+href="https://www.plaud.ai/products/plaud-note-ai-voice-recorder">Plaud
+Note</a></strong>
+支持开会时按一下实体键标重点，并能在配套应用里补文字和现场照片一起生成摘要；电脑软件
+<strong><a
+href="https://www.granola.ai/blog/get-the-best-from-granola">Granola</a></strong>（免费版可看近
+30 天记录，Business 版
+<code>$14/用户/月</code>）不派录音机器人进会议室，参会者自己敲下的小标题和重点会直接决定最终纪要的结构，但要注意<strong>Granola
+官方安全页明确说明声音转写与摘要均在云端完成并存于美国 AWS
+环境</strong>。若公司规定声音和文字绝不能出自己电脑，开源应用 <strong><a
+href="https://github.com/Zackriya-Solutions/meetily">Meetily</a></strong>
+与 <strong><a href="https://github.com/fastrepl/anarlog">Anarlog（原
+Hyprnote）</a></strong> 允许把转写和总结都设为本机开源模型运行。</li>
+</ul></li>
+</ul>
+<h3 id="2-5-做法五-把多场访谈或会议里聊到同一个问题的原话并排放在一起核对">2.5
+做法五：把多场访谈或会议里聊到同一个问题的原话并排放在一起核对</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：产品经理做用户访谈、研究员听十几期行业播客，或者团队每周开例会时，单场笔记写得再好也不够，真正需要的是搞清楚“关于某个具体问题（比如客户嫌权限配置太难），过去十场谈话里到底有几个人提过、当时原话分别是怎么说的”。这类做法保留每段话来自哪一场、哪个人，围绕同一个主题把跨场次的原话片段聚拢成一张主题洞察卡。</li>
+<li><strong>代表项目与实际差别</strong>：
+<ul>
+<li><strong><a href="https://www.granola.ai/customers/docker">Granola
+的团队共享查询</a></strong>（如其公开的 Docker
+团队使用案例）支持在个人和同事共享的多场会议记录里跨场提问汇总讨论内容；而在更严谨的用户访谈研究里，<strong><a
+href="https://handbook.gitlab.com/handbook/product/ux/dovetail/">GitLab
+公开的 Dovetail 使用手册</a></strong>
+展示了一套成熟的人机配合方法——导入多场访谈录像转写后先给原话打标签，必须用多条来自不同受访者的原话摘录支撑同一项发现；如果某个说法只有一两处摘录支持、研究者还拿不准，手册明确规定先标为“单次观察”继续攒证据，避免拿个别声音当成普遍规律。</li>
+</ul></li>
+</ul>
+<h3 id="2-6-做法六-把整理好的录音或文字改写成多张社交分享图片卡">2.6
+做法六：把整理好的录音或文字改写成多张社交分享图片卡</h3>
+<ul>
+<li><strong>具体是怎么做的（适合解决什么问题）</strong>：复习闪卡是留给自己回忆答案用的，而发到小红书、朋友圈或播客宣传帖里的分享卡，目标是<strong>让没听过原节目的人一眼看懂核心观点</strong>。目前有两条路：一条是在笔记或播客制作软件里把录音直接改写成文稿并生成长图或多图；另一条是把现成
+Markdown 文字粘进专门的卡片排版网站切分出图。</li>
+<li><strong>代表项目与实际差别</strong>：
+<ul>
+<li><strong>录音/节目直接出分享卡</strong>：国内 <strong><a
+href="https://doc.biji.com/docs/N4fiw3SaPi1kqkkYUnjc0SSnnDg">得到大脑（原
+Get 笔记）</a></strong>
+的会员「成果（作品）」功能已经打通了“拿录音或笔记改写成文稿 →
+多版本修改保存 →
+一键选样式导出<strong>长图</strong>或<strong>多图卡片</strong>”的完整链路，已有会员不必再把文字搬去别的网站重排；海外播客宣发工具
+<strong><a
+href="https://learn.headliner.app/hc/en-us/articles/18309104154263-What-is-Eddy-s-Podcast-Promo-Pack-and-how-do-I-use-it">Headliner
+Eddy</a></strong>
+则能给单集播客一键生成带时间戳的章节简介、候选金句以及根据单集主题自动绘制的宣传配图。</li>
+<li><strong>现成 Markdown 文字转多页卡片</strong>：如果前一步用的是只出
+Markdown 的工具，可以用在线编辑器 <strong><a
+href="https://md2card.com/en">md2card.com</a></strong>（网页基础排版免费，高级图片生成按积分计费）、面向
+AI 助手一句话出小红书 <code>3:4</code> 卡片包的 <strong><a
+href="https://github.com/aipickgold/md2card">aipickgold/md2card（CardMD）</a></strong>（指向
+<code>aipickgold.com/card-gen</code>，含 55+ 主题），或支持渐变排版的
+<strong><a href="https://fireflycard.shushiai.com/">流光卡片
+FireflyCard</a></strong>（及聚合平台 302.AI
+内置的卡片工具）完成最后一步切图。</li>
+</ul></li>
+</ul>
+<hr />
+<h2 id="三-与你的需求有什么关系">三、与你的需求有什么关系</h2>
+<h3 id="3-1-直接试用与组合采用路径">3.1 直接试用与组合采用路径</h3>
+<p>下面按你手头最常见的<strong>原始素材类型</strong>与<strong>想要拿到的成品</strong>，精选
+6 个最对路、单品单行的现成试用入口：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: left;">重点候选（单品单行）</th>
+<th style="text-align: left;">形态、门槛与费用（说人话）</th>
+<th style="text-align: left;">成果进展 &amp; 证据来源</th>
+<th style="text-align: left;">采用定位</th>
+<th style="text-align: left;">能帮你解决什么 &amp; 关键限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://www.remnote.com/feature/lecture-recorder">RemNote</a></strong></td>
+<td style="text-align: left;">网页/桌面/手机学习笔记软件；免费账户每月含
+250 点 AI 额度（录完再转写约耗实时转写十分之一点数）</td>
+<td style="text-align: left;">已上线可用功能 ·
+<code>[官方帮助文档核对]</code></td>
+<td style="text-align: left;"><code>🎯 可直接试用</code></td>
+<td style="text-align: left;"><strong>有课程/讲座录音又有原版 PDF/PPT
+课件时首选</strong>：课件页与录音互相点击跳转，可补拍白板照片，并从单句或整章直接生成复习问答卡。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://tingwu.aliyun.com/">通义听悟</a></strong></td>
+<td style="text-align: left;">网页/App 即开即用；云服务文档列新户 90
+天内每日 2 小时文件免费额度，接口按量转写约 0.6 元/小时、抽 PPT 约 0.64
+元/小时（叠加计费）</td>
+<td style="text-align: left;">阿里云成熟上线产品 ·
+<code>[官方文档与计费页核对]</code></td>
+<td style="text-align: left;"><code>🎯 可直接试用</code></td>
+<td
+style="text-align: left;"><strong>清晰投屏录像与中文长录音首选</strong>：区分发言人、拆章节，在
+<strong>PPT 占主画面且无讲者走动遮挡</strong>时可提取每页 PPT
+配讲解摘要。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://www.trupeer.ai/features/documentation">Trupeer</a></strong></td>
+<td style="text-align: left;">网页/插件服务；10 天免费试用（单段录制上限
+5 分钟，支持上传已有录屏），Pro 版约 <code>$49/月</code></td>
+<td style="text-align: left;">已上线可用功能 ·
+<code>[官网功能与定价页核对]</code></td>
+<td style="text-align: left;"><code>🎯 可直接试用</code></td>
+<td
+style="text-align: left;"><strong>把软件操作录屏变成带截图的分步操作指南首选</strong>：自动按点击拆步骤配截图，支持手动换图后导出
+PDF；免费档时长短，长教程需算积分成本。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://podwise.ai/">Podwise</a></strong></td>
+<td style="text-align: left;">网页/手机 App；有免登录公开单集样例，7
+天试用，Standard 年付折合 <code>$5.90/月</code>（月处理 20
+期新节目）</td>
+<td style="text-align: left;">成熟商业产品 ·
+<code>[官网样例与定价页核对]</code></td>
+<td style="text-align: left;"><code>🎯 可直接试用</code></td>
+<td
+style="text-align: left;"><strong>中英文播客结构化精读首选</strong>：拆出概要、带时间章节、关键问答与思维导图，点击跳回原音频，一键同步进
+Notion/Obsidian/Readwise。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://github.com/JefferyHcool/BiliNote">JefferyHcool/BiliNote</a></strong></td>
+<td style="text-align: left;">开源桌面端/Docker/浏览器插件（MIT
+协议免费，需自备大模型接口额度）</td>
+<td style="text-align: left;">7,786 Stars · 最新版 <code>v2.4.5</code> ·
+<code>[GitHub 源码与发布页核对]</code></td>
+<td style="text-align: left;"><code>🔧 配置后可用</code></td>
+<td style="text-align: left;"><strong>B 站/YouTube 视频转带原片截图
+Markdown 笔记代表开源项目</strong>：B
+站插件可从已登录网页读现有字幕；自建需配模型，搬运笔记时需留意本地截图目录。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a
+href="https://www.biji.com/">得到大脑（原 Get 笔记）</a></strong></td>
+<td style="text-align: left;">手机 App/网页；免费版每月 600
+分钟音视频导入额度，Pro 连续包月 35 元/月、年卡正价 399 元/年</td>
+<td style="text-align: left;">成熟商业产品 ·
+<code>[官方权益与成果文档核对]</code></td>
+<td style="text-align: left;"><code>🎯 可直接试用</code></td>
+<td
+style="text-align: left;"><strong>中文录音直接改写成竖版长图/多图分享卡首选</strong>：会员「成果」功能可把录音整理成多版本文稿并直接选样式导出长图或多图，免去跨工具重排（创作成果需会员）。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="对当前需求的价值判断">对当前需求的价值判断</h4>
+<ul>
+<li><strong>判断结论与复核状态</strong>：<strong>先按手头素材直接用现成单品，绝大多数常见场景根本不需要拼一长串工具，更不需要从头开发；只有当你在同一种素材上反复遇到同一种手工返工（比如每次操作配图都慢半拍、或者生成的考题总把适用前提漏掉）时，再只针对那一步补个小工具才有真实价值</strong>
+· <code>[复核状态：已经 GPT 独立复核（部分核查）]</code></li>
+<li><strong>现成与组合方案已解决到哪一步</strong>：
+<ul>
+<li>按实际素材选第一款工具就已经能走通主流程：<strong>上课有录音加课件先试
+RemNote</strong>；<strong>软件演示录屏先试
+Trupeer</strong>；<strong>听播客先看 Podwise
+的公开样例（若只是在小宇宙里看个单集概要或记时点，小宇宙 PLUS
+会员在原播放器里就能做；只想路上按键存片段定期温习，单用 Snipd
+自带的每日回顾就够）</strong>；<strong>腾讯会议或 Notion
+里的讨论先看它们内置的点击纪要回听原声</strong>；<strong>想出单页概念信息图或可导出
+CSV 的自测闪卡，直接用免费的 Google Gemini
+Notebook</strong>；<strong>想把中文录音直接变成多张分享图片卡且已有得到大脑会员，直接用其内置「成果」导出</strong>。</li>
+<li>真正决定哪个现成方案顺不顺手的，主要是四个具体前提：<strong>手里有没有原课件、视频链接带不带公开字幕、单段录音/录屏有多长、以及导出后图片和跳转链接还要不要手工搬运</strong>。</li>
+</ul></li>
+<li><strong>自己再多做一步的真实增益与代价</strong>：
+<ul>
+<li>千万不要再去重做“输入链接转文字 +
+列章节大纲”的通用工具，也不要误以为“软件录屏配图”或“录音直接转多图卡片”市面上没人做（Trupeer、Snipo、得到大脑等都已经做出了可用版本）。</li>
+<li>自己动手写脚本或做新产品，只有瞄准<strong>明确反复发生的具体返工点</strong>才划算：例如软件演示里弹窗菜单一闪而过，现有工具自动配的图总是早一屏，如果你做一个让作者在前后几秒滑动条里一点就换好图、同时保留跳回原视频位置的小工具，就能实打实省下重截重传的工夫；但相应要背负的代价是长期维护视频时间戳、图片文件存储以及导出到外部笔记软件后的图片显示关系。至于手工制作、实物拆解和密集小字代码屏，目前也属于值得拿真实素材对比检验的细分难题。</li>
+</ul></li>
+<li><strong>最小试金石与止损线</strong>：
+<ul>
+<li>不用拿固定几分钟划死线，直接按成品用途做一次最小检验：①
+<strong>如果是操作类视频</strong>，拿一段带菜单或弹窗切换的短录屏丢进现成工具生成图文步骤，请一位没看过原视频的同事只看图文照着操作一遍——只要他不用回头翻原视频就能做完，就直接用现成工具停手；②
+<strong>如果是学习卡或会议卡</strong>，挑一句带有“只在某种前提下成立”的讲解或一段“先提议后改口”的讨论，检查生成的卡片有没有把前提删掉、能不能点一下立刻听回原话确认。只有当现成工具在这两项检验里反复卡壳且自带的换图/改字功能救不回来时，才值得针对那个具体环节动手开发。</li>
+</ul></li>
+</ul>
+<h3 id="3-2-思路拓宽与可借鉴设计">3.2 思路拓宽与可借鉴设计</h3>
+<h4 id="借鉴点-1-有现成课件就别去视频里硬截图-让录音按页绑上原课件-没课件再允许拍张白板照补位">💡
+借鉴点
+1：有现成课件就别去视频里硬截图，让录音按页绑上原课件，没课件再允许拍张白板照补位</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://help.remnote.com/en/articles/14498332-recording-and-transcribing-lectures">RemNote
+课堂录音与课件配合功能</a>——先上传讲师发的 PDF 或 PPT
+原件，把录音时间段和对应课件页关联起来，现场没在课件上的内容允许拍照并自动带上拍照那刻的时间点，制卡时一并保留页码与回听位置。</li>
+<li><strong>借过来怎么帮到你</strong>：避开了“摄像头拍投影反光看不清、讲师走来走去挡画面”的截图死胡同，拿到的还是原版高清矢量图和准确文字。</li>
+<li><strong>要注意的边界</strong>：如果讲师讲课时频繁往前翻好几页回顾、又跳回来接着讲，系统会不会把同一页课件上前后两段不同时间的讲解混在一起，需要拿真实课程试一下。</li>
+</ul>
+<h4 id="借鉴点-2-听众按耳机打点总会慢半拍-出卡片前先给一个-往前或往后挪两句-的选区调整">💡
+借鉴点
+2：听众按耳机打点总会慢半拍，出卡片前先给一个“往前或往后挪两句”的选区调整</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://help.remnote.com/en/articles/10180405-learning-from-youtube-videos-in-the-remnote-reader">RemNote
+视频摘录说明</a> 与 <a href="https://www.snipd.com/all-features">Snipd
+片段截取</a>——人听到一句好话再去按键时，那句话往往已经说完了；界面先展示按键时刻附近的识别原句，让人向前或向后拖选真正想留的那几句，再生成卡片。</li>
+<li><strong>借过来怎么帮到你</strong>：既能修正字幕时间轴的轻微偏差，又能把说话人前一句交代的“适用条件”一起框进来，防止生成的知识卡断章取义。</li>
+<li><strong>要注意的边界</strong>：坐在电脑前看视频当场拖一下很顺手；如果是走路听播客攒到晚上再统一调整，隔了几个小时人还能不能一眼认出当时想留哪句，需要验证。</li>
+</ul>
+<h4 id="借鉴点-3-开会时让人先写几个词定框架-并在生成的每条决定旁留好-试听当时原话-入口">💡
+借鉴点
+3：开会时让人先写几个词定框架，并在生成的每条决定旁留好“试听当时原话”入口</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://www.granola.ai/blog/get-the-best-from-granola">Granola
+的人写重点扩写机制</a> 结合 <a
+href="https://meeting.tencent.com/support/topic/2228/index.html">腾讯会议智能录制</a>
+与 <a href="https://www.notion.com/help/ai-meeting-notes">Notion AI
+速记引用预览</a>——会中人自己写下的小标题和疑问决定纪要骨架；会后生成的每条决定或待办都连回对应发言，鼠标移上去先看几句原文预览，拿不准再点开听原声。</li>
+<li><strong>借过来怎么帮到你</strong>：把“AI
+总结抓不住重点”和“分不清有人提议还是最终拍板”两个最大痛点一次解掉，核对一份纪要不用再从头听录音。</li>
+<li><strong>要注意的边界</strong>：当会上某件事先定了甲负责、临散会前两分钟又改口换成乙负责时，引用链接能不能准确指到最后一次拍板的那句话，仍需重点测试。</li>
+</ul>
+<h4 id="借鉴点-4-给长视频挑配图时-先把-12-张截图排成一张-4-3-网格小图让模型初筛-板书则按单行拆开配讲解">💡
+借鉴点 4：给长视频挑配图时，先把 12 张截图排成一张 <code>4×3</code>
+网格小图让模型初筛，板书则按单行拆开配讲解</h4>
+<ul>
+<li><strong>来自哪里</strong>：开源项目 <a
+href="https://github.com/Rimagination/bili-note">Rimagination/bili-note</a>（把最多
+12 张候选画面排成一张 <code>4×3</code>
+小图交给模型先挑重点帧，必要时再单张细看）与 MIT 研究原型 <a
+href="https://people.csail.mit.edu/hishin/projects/visual_transcripts/abstract.html">Visual
+Transcripts</a>（把黑板上的公式、图形和文字行拆开，把当前正在讲的那一行放在文字旁，同时保留整块黑板供对照前文）。</li>
+<li><strong>借过来怎么帮到你</strong>：拼小图初筛提供了一条控制看图调用次数的现成工程思路；而“局部公式配文字
++
+保留全景黑板”则给逐笔书写的课程笔记提供了比整屏盲截清晰得多的版式先例。</li>
+<li><strong>要注意的边界</strong>：拼成 <code>4×3</code>
+小图到底比逐张传原图省下多少成本、会不会漏掉屏幕角落的小号参数，以及黑板局部裁图增加的校对工作量值不值得，目前还需要按你的真实视频类型实测。</li>
+</ul>
+<h4 id="借鉴点-5-跨多场录音整理主题卡片时-并排保留不同人的原话-只有一人提过就标为-单次观察">💡
+借鉴点
+5：跨多场录音整理主题卡片时，并排保留不同人的原话，只有一人提过就标为“单次观察”</h4>
+<ul>
+<li><strong>来自哪里</strong>：<a
+href="https://handbook.gitlab.com/handbook/product/ux/dovetail/">GitLab
+团队公开的 Dovetail
+访谈整理手册</a>——把多场访谈里谈到同一痛点的原话摘录放在一起并标明场次和说话人；手册明确规定，只有一两条材料支持且研究者不确定时，只能先留作“观察记录”，不能直接升级成普遍结论。</li>
+<li><strong>借过来怎么帮到你</strong>：如果你要把十几期播客或多场客户会议变成“行业洞察卡”，这个简单规则能有效防止
+AI 把某位嘉宾的个人偶发经历夸张成全行业共识。</li>
+<li><strong>要注意的边界</strong>：如果同一位嘉宾去三档不同播客里重复讲了同一个故事，系统很容易误以为有三个独立来源，需要提醒整理者核对说话人身份。</li>
+</ul>
+<hr />
+<h2 id="四-完整项目与证据详情">四、完整项目与证据详情</h2>
+
+<div class="drawer-toolbar"><span>以下完整档案与 Markdown 底稿逐字一致，可按需展开单条或一键展开全部：</span><div class="drawer-actions"><button type="button" onclick="toggleAllDrawers(true)">全部展开</button><button type="button" onclick="toggleAllDrawers(false)">全部收起</button></div></div>
+<details class="evidence-drawer" id="4-1-通义听悟-阿里云"><summary>4.1 通义听悟（阿里云）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://tingwu.aliyun.com/"><span>https://tingwu.aliyun.com/</span></a>
+· 打开网页、微信小程序或手机 App
+就能用的在线音视频转写与整理工具，同时面向开发者提供阿里云接口服务。</li>
+<li><strong>目前做到了哪一步</strong>：阿里云旗下持续运营的上线产品 ·
+<code>[官方帮助文档与计费说明核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：国内账号登录网页或 App
+即可体验。根据阿里云公开的开发服务与计费文档，新开通服务可享 <strong>90
+天试用期</strong>（含每日 <strong>2 小时</strong>
+音视频文件转写免费额度）；按量计费接口采用分项叠加计费：语音转写（含区分发言人）约
+<strong>0.6
+元/小时</strong>，章节速览、全文摘要、思维导图、待办事项等大模型功能每启用一项约
+<strong>0.064 元/小时</strong>，视频 PPT 提取与单页摘要约 <strong>0.64
+元/小时</strong>（注：以上分项单价出自阿里云开发者接口文档，个人网页端实时会员包或福利额度结算方式以登录后的个人中心页为准）。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：支持实时录音、上传本地音视频、导阿里云盘文件，输出区分发言人的逐字稿、章节速览、思维导图与待办；开启
+PPT 提取后可抽取视频中的幻灯片画面并附上每页展示期间的讲解摘要，支持导出
+Word、PDF、PPT。<strong>官方明确限制条件</strong>：<a
+href="https://help.aliyun.com/zh/tingwu/ppt-extraction-and-summary">PPT
+提取文档</a>写明要求 <strong>PPT 占主要画面，明确不支持讲者在 PPT
+前走动或遮挡演讲的场景</strong>；本轮亦未见原生同步至 Notion/Obsidian
+或切分社交多图海报的内置功能。</li>
+<li><strong>对你的实际用处小结</strong>：手头有清晰投屏录课或普通中文会议录音时，是低门槛验证“转文字
++ 抽固定课件页 + 基础摘要”的首选入口。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-2-腾讯会议智能录制-notion-ai-会议速记与飞书妙记-办公协作内置能力"><summary>4.2
+腾讯会议智能录制、Notion AI 会议速记与飞书妙记（办公协作内置能力）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://meeting.tencent.com/support/topic/2228/index.html">腾讯会议智能录制</a>、<a
+href="https://www.notion.com/zh-cn/help/ai-meeting-notes">Notion AI
+会议速记</a> 与 <a
+href="https://www.feishu.cn/product/minutes">飞书妙记</a> ·
+团队日常开会与文档软件直接内置的会议转写纪要功能。</li>
+<li><strong>目前做到了哪一步</strong>：三者均为成熟企业协作平台已上线的正式功能（海外同类内置方案还有
+Microsoft Teams Intelligent
+Recap，以及能自动把线上会议共享幻灯片存进转写记录的会议机器人 <a
+href="https://help.otter.ai/hc/en-us/articles/5093321813911-Automated-Slide-Capture-Overview">Otter
+Notetaker</a>） ·
+<code>[各官方帮助文档核对，飞书部分页面受限]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：随各自办公套件账号与商业/AI
+附加版本权限启用。其中飞书官方公开的录音豆介绍文章提及注册用户基础含每月
+<strong>300 分钟</strong> 语音转写及 <strong>2 篇</strong>
+智能纪要额度（注：因飞书妙记产品页与版本对比帮助页在独立复核抓取时未返回完整正文，各商业版本超额表现与历史保留期限建议以飞书管理员后台实时说明为准）。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：腾讯会议开启智能录制后，会后提供摘要、纪要与待办，<strong>点击某段纪要即可播放对应原声</strong>，支持在线编辑、切换模板与复制为
+Markdown；Notion AI
+速记支持实时收音（含向参会者披露并征得同意流程）或上传录音，摘要中的引用可悬停预览并跳回对应转写行（注：Notion
+英文帮助在发言人标记支持语言列表中包含中文，但中文帮助页常见问答仍写仅支持英语，且提示多人共用一个麦克风会影响区分效果，中文多人会议姓名标记需实测确认）。它们均围绕办公文档与会议复盘设计，不处理外部视频网站截图或社交竖版海报切图。</li>
+<li><strong>对你的实际用处小结</strong>：内部线上开会优先先试正在用的会议软件自带纪要，核心看“能不能从一条待办点回原话核实”。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-3-remnote-录音配原课件与闪卡一体化学习软件"><summary>4.3
+RemNote（录音配原课件与闪卡一体化学习软件）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://www.remnote.com/feature/lecture-recorder"><span>https://www.remnote.com/feature/lecture-recorder</span></a>
+· 支持网页、桌面与手机端的学习笔记与间隔复习软件内置功能。</li>
+<li><strong>目前做到了哪一步</strong>：已正式上线的核心学习功能 ·
+<code>[官方帮助中心文档核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：注册即用，转写录音与
+AI 出题消耗平台 AI 点数（<a
+href="https://help.remnote.com/en/articles/9416169-ai-credits">官方点数说明</a>列出免费账户每月含
+<strong>250
+点</strong>，付费档按月扩容；官方明确提示选择“录完后再转写”消耗的点数大约只有实时边录边转的<strong>十分之一</strong>，非常适合先拿短样本免费试跑）。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：支持现场录音或上传其他设备录好的音频，同时上传老师的
+PDF 或 PPT
+原课件并补充现场拍的照片，实现<strong>从课件页点击回听对应讲解、从转写句子跳回课件页</strong>；支持在内置阅读器里看
+YouTube
+视频做带时间戳摘录并前后调整文字范围，还能直接从一句话、一章或整场录音生成先答后看的复习闪卡。局限是主要面向课程学习与自测记忆，不负责制作发往小红书等社交平台的营销多图。</li>
+<li><strong>对你的实际用处小结</strong>：只要手头有原版课件或讲义，它一个软件就能把“配图、记笔记、回听原声、出复习题”全干完，是学习场景最值得优先试的单品。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-4-trupeer-与-scribe-软件操作录屏转分步图文说明"><summary>4.4 Trupeer 与
+Scribe（软件操作录屏转分步图文说明）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://www.trupeer.ai/features/documentation"><span>https://www.trupeer.ai/features/documentation</span></a>
+与 <a
+href="https://support.scribehow.com/hc/en-us/articles/8951146003741-New-User-Guide-Scribe-101"><span>https://scribehow.com/</span></a>
+· 把软件操作过程变成“每一步点哪 +
+对应截图”操作手册的在线服务与浏览器扩展/桌面应用。</li>
+<li><strong>目前做到了哪一步</strong>：两款均为已上线的成熟商业 SaaS
+产品 · <code>[官方功能页与定价页核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：<strong>Trupeer</strong> 提供 <strong>10
+天免费试用</strong>（单段录制时长上限为 <strong>5
+分钟</strong>，支持上传已有录屏文件并生成图文文档；更高档位依次放宽至 10
+分钟、15 分钟乃至企业档 3 小时，Pro 订阅约 <code>$49/月</code>
+按积分消耗）。<strong>Scribe</strong> 用 Chrome 或 Edge
+浏览器扩展记录网页端点击操作可免费使用，若需记录电脑桌面客户端软件操作则需升级
+Pro 或企业版。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：当你手里是一段别人录好的软件演示视频时，Trupeer
+能自动按操作拆出步骤、从视频里截出对应画面配在说明旁，并允许手动修改文字、替换不准的截图后导出
+PDF 或嵌入帮助中心；当教程就是你自己来做时，Scribe
+在你操作同时直接记录点击坐标并截图，位置更准。局限是<strong>只针对软件界面点击操作设计</strong>，不适合纯聊天播客、人物访谈或手工制作/实物拆解视频；半小时以上的长教程在免费档需先剪一小段核心任务试跑。</li>
+<li><strong>对你的实际用处小结</strong>：补上了通用视频摘要工具最弱的“软件操作演示怎么配准每一步截图”，做产品培训或软件教程必试。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-5-apple-播客原生文本-小宇宙-app-含-plus-会员功能"><summary>4.5 Apple
+播客原生文本 &amp; 小宇宙 App（含 PLUS 会员功能）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://podcasters.apple.com/zh-cn/support/5316-transcripts-on-apple-podcasts">Apple
+播客听写文本说明</a> 与 <a href="https://www.xiaoyuzhoufm.com/">小宇宙
+App</a> · 手机端主流播客收听应用内置能力。</li>
+<li><strong>目前做到了哪一步</strong>：均为大众日常使用的正式上线功能 ·
+<code>[Apple 创作者中心文档与小宇宙官方发布核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：Apple
+播客内置功能免费；小宇宙单句金句分享与评论区时间点免费，整集 AI
+播客总结等进阶能力属小宇宙 PLUS 会员权益。</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：Apple
+播客支持搜索单集文本、点击某句话开始播放、复制自动附带节目来源链接的摘录（官方规则单次复制上限为
+<strong>200
+个单词</strong>），并支持创作者自行上传标注发言者的字幕文件及符合条件的英文节目自动生成章节；对官方未支持自动听写的语种，建议创作者在节目简介放外部文本链接。小宇宙
+App 官方账号已发布 <strong>PLUS 会员的 AI 播客总结、收藏时点（含 iOS
+锁屏快捷收藏当前时点）与私人笔记</strong>
+功能，会员在原播放器内即可看单集概要和记时间点；至于是否开放整集全文逐字稿自由导出到外部笔记软件，本轮公开资料未见支持说明。</li>
+<li><strong>对你的实际用处小结</strong>：只想在听中文播客时顺手看个概要、锁屏标一下刚才那秒钟好话，先看小宇宙内置会员功能是否已够用；需要跨节目整理进个人笔记库再上
+Podwise 或 Snipd。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-6-bibigpt-多平台音视频总结与图文改写工具"><summary>4.6
+BibiGPT（多平台音视频总结与图文改写工具）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://bibigpt.co/"><span>https://bibigpt.co/</span></a> ·
+支持网页、浏览器扩展与客户端的多平台音视频链接总结与改写产品。</li>
+<li><strong>目前做到了哪一步</strong>：持续运营的商业产品 ·
+<code>[官方公开套餐文件 pricing.md 与英文图文教程核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：根据官方公开套餐文件，新用户免费注册赠送
+<strong>120 分钟</strong> 总额度，但<strong>同时限制最多试用 3
+个视频、单个视频最长 30 分钟</strong>；<strong>Plus 会员月付
+<code>$19.8/月</code></strong>（单个视频上限 2
+小时，已包含小红书/公众号等图文改写、思维导图及 Notion/Obsidian
+自动同步）；<strong>Pro 会员月付
+<code>$34.8/月</code></strong>（增加直接读取视频画面的视觉内容分析与开发者接口权限）。（注：购买页登录后的地区人民币实时活动价本次未登录核实。）</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：粘贴 B
+站、YouTube、小红书、抖音、播客等链接，提取字幕生成带时间戳章节总结、思维导图，并可按官方工作流把视频改写成结构化图文文章、补充配图导出或同步至
+Notion。需要注意：<strong>“把字幕改写成图文格式（Plus
+已含）”和“真正看懂视频画面里没念出来的参数图表（需 Pro
+画面理解）”分属两档不同权益</strong>，免费档只适合拿 30
+分钟以内的短样本试字幕总结。</li>
+<li><strong>对你的实际用处小结</strong>：不想自己装开源环境、想一站式处理国内外多平台视频链接并改写初稿或同步
+Notion 时的省事商业选择。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-7-jefferyhcool-bilinote-开源-ai-视频图文笔记工具"><summary>4.7
+JefferyHcool/BiliNote（开源 AI 视频图文笔记工具）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/JefferyHcool/BiliNote"><span>https://github.com/JefferyHcool/BiliNote</span></a>
+· 提供 Windows/macOS 桌面安装包、Docker 镜像与 Chrome/Edge/Firefox
+浏览器插件的开源视频笔记软件。</li>
+<li><strong>目前做到了哪一步</strong>：GitHub 显示 <strong>7,786
+Stars</strong>，最近推送 2026-09-01，最新发布版
+<code>v2.4.5</code>（2026-08-25） ·
+<code>[gh_scout 元数据、README 与发布页核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：软件代码采用
+<strong>MIT 协议</strong>
+免费开源，自行运行需配置第三方大模型接口额度（如
+OpenAI、DeepSeek、通义千问等）并选择语音转文字方式（支持本机
+Fast-Whisper、苹果芯片 MLX-Whisper 或云端 Groq 接口）。Windows
+桌面版要求安装目录不含中文或空格。（注：README 提及的托管在线站
+<code>bilinote.app</code>
+在本次核查访问时跳转后仅显示备案与联系信息，未能核实其在线套餐价格与注册后状态，建议优先按开源桌面端或
+Docker 方式评估。）</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：支持 B
+站、YouTube、抖音、快手和本地视频；README 分别写明 B
+站可通过浏览器插件从用户已登录网页直接读取现有字幕，YouTube
+在有现成字幕时自动跳过音频下载；产出带自动截图与点击跳回原片时间链接的
+Markdown
+笔记，并支持针对该视频笔记追问。需注意的使用细节：<strong>自建运行时生成的
+Markdown
+文本与引用的视频截图文件分开保存在本地目录</strong>，若把笔记搬运到其他软件需一并处理图片显示；且
+README 待办列表显示直接导出 PDF / Word / Notion
+原生同步尚未勾选完成。</li>
+<li><strong>对你的实际用处小结</strong>：自己动手部署“B 站 / YouTube
+视频转带原片截图 Markdown 笔记”最完整的免费开源方案。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-8-rimagination-bili-note-jimmysadek-video-fetcher-to-markdown-与-visual-transcripts-脚本技能与板书原型"><summary>4.8
+Rimagination/bili-note、JimmySadek/video-fetcher-to-markdown 与 Visual
+Transcripts（脚本技能与板书原型）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://github.com/Rimagination/bili-note">Rimagination/bili-note</a>、<a
+href="https://github.com/JimmySadek/video-fetcher-to-markdown">JimmySadek/video-fetcher-to-markdown</a>
+与 <a
+href="https://people.csail.mit.edu/hishin/projects/visual_transcripts/abstract.html">MIT
+Visual Transcripts</a> · 前两者为装进命令行 AI 助手的开源脚本技能（MIT
+协议），后者为学术研究原型。</li>
+<li><strong>目前做到了哪一步</strong>：前两个开源仓库近期均有更新（分别获
+358 Stars 与 541 Stars，<code>video-fetcher-to-markdown</code> 最新版
+<code>v2.0.1</code>）；Visual Transcripts
+提供论文、在线演示与用户实验结果 ·
+<code>[GitHub README 与研究主页核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：两款开源脚本免费，需本机装有
+Node/Python、<code>yt-dlp</code>、本地 Whisper 等依赖并在 Claude Code /
+Codex
+等工具里调用，但<strong>两者输入输出职责不同，不宜混为一谈</strong>：
+<ul>
+<li><strong><code>Rimagination/bili-note</code></strong>：专门面向 B
+站视频与图文动态，完整保存字幕、正文、图片与评论区，写前按信息量估算篇幅；用户开启关键帧视觉理解后，会把<strong>最多
+12 张视频截图排成一张 <code>4×3</code>
+小图</strong>并按需放大单张辅助写笔记，输出包含知识地图、概念卡、踩坑清单与自测题的学习笔记。</li>
+<li><strong><code>JimmySadek/video-fetcher-to-markdown</code></strong>：面向
+YouTube、Instagram、TikTok、X
+等平台，核心是免大模型接口直接把字幕（YouTube 读现成字幕，其他站点调本机
+Whisper 转写）、作者信息、章节与短视频画面缩略图整合成标准 Obsidian
+归档文件。</li>
+<li><strong><code>Visual Transcripts</code></strong>：针对黑板手写推导课程，把板书里的公式、图形和文字行切分出来匹配讲解句子，用户实验表明有助于查找课程推导步骤，但非现成商业软件。</li>
+</ul></li>
+<li><strong>对你的实际用处小结</strong>：平时就在用命令行 AI
+助手的开发者可直接装前两个脚本；它们处理截图与板书的拆解思路对产品设计很有参考价值。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-9-podwise-播客结构化精读与知识库同步工具"><summary>4.9
+Podwise（播客结构化精读与知识库同步工具）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://podwise.ai/"><span>https://podwise.ai/</span></a> ·
+面向播客学习者的网页端与手机 App。</li>
+<li><strong>目前做到了哪一步</strong>：成熟商业产品，官网直接提供免登录可交互查看的单集真实成品样例（如
+35 分钟《99% Invisible》单集拆解展示） ·
+<code>[官网公开样例与定价页核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：支持先看公开样例或开启
+7 天试用。<strong>Standard 版月付 <code>$9.90/月</code>（年付折合
+<code>$5.90/月</code>）</strong>，已由其他用户处理过的公开节目可无限查看，每月含
+20 次新节目/上传音频处理额度，支持多语种翻译及同步导出至
+Notion、Readwise、Obsidian、Logseq、Markdown、PDF 与 XMind；<strong>Pro
+版月付 <code>$19.90/月</code>（年付折合
+<code>$11.90/月</code>）</strong>，月处理额度升至 50 次并开放
+API、命令行与 MCP 接口。</li>
+<li><strong>能干什么 &amp;
+明确干不了什么</strong>：把单集节目拆成概要、带时间戳章节、关键问答（点击章节或问题直接回到对应音频与逐字稿）和可展开的思维导图；除了播客
+RSS，<strong>官方也支持导入 YouTube
+视频与自有音频文件</strong>，但需注意“能导入 YouTube
+链接转文字摘要”不代表“能看懂视频画面里的图表截图”。</li>
+<li><strong>对你的实际用处小结</strong>：想把常听的中英文播客稳定沉淀进
+Notion 或 Obsidian
+的首选专门工具，买前先点开官网公开样例看一眼成品格式就能判断合不合适。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-10-snipd-readwise-与-snipo-听看时随手标记-间隔复习组合"><summary>4.10
+Snipd、Readwise 与 Snipo（听看时随手标记 + 间隔复习组合）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://www.snipd.com/all-features">Snipd</a>（播客 App）、<a
+href="https://readwise.io/pricing">Readwise</a>（摘录复习与阅读器服务）与
+<a href="https://snipo.io/">Snipo</a>（在线视频笔记浏览器扩展）。</li>
+<li><strong>目前做到了哪一步</strong>：三款均为已上线的海外个人知识管理常用产品
+· <code>[各官网功能、定价与帮助文档核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：<strong>Snipd</strong>
+免费版 AI 处理限每周 2 期，<strong>Premium 版
+<code>$6.99/月</code></strong>（含每月 900 分钟自选内容如导入
+YouTube/音频处理，以及同步至 Readwise/Notion 或导出
+Markdown）；<strong>Readwise</strong> 若只需摘录每日回顾与制卡，选
+<strong>Highlights 档年付折合 <code>$7.99/月</code></strong> 即可，包含
+Reader 阅读器（可导入 YouTube 链接读滚动字幕划重点）的全套版年付为
+<strong><code>$9.99/月</code></strong>（月付略高）。（Snipo
+订阅细则本次未逐档核实，基础扩展可直接安装体验。）</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：用 Snipd
+听播客时三击耳机即可存下带原声、文字和摘要的片段，<strong>Snipd
+自己就内置了每日间隔回顾和带发言者信息的引语分享卡</strong>；若进一步同步到
+Readwise，需注意<a
+href="https://docs.readwise.io/highlights/guides/mastery">Readwise
+官方制卡说明</a>写明：<strong>日常重看摘录（Daily
+Review）是自动汇总的，但做成先想答案再翻面的问答卡或填空卡（Mastery），需要用户选中摘录并输入问题</strong>，并不是同步过去就全自动替你出好考题。看网课视频只想手动挑两三张关键画面时，Snipo
+则支持一键把当前视频截图和笔记存进 Notion 或制成卡片导去 Anki。</li>
+<li><strong>对你的实际用处小结</strong>：听播客只想随手存片段并定期重看，单用
+Snipd 一个软件就能闭环；只有当你本来就在用 Readwise
+统一管理读书划线并愿意亲手挑重点改写成考题时，才需要再加订
+Readwise。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-11-memo-ai-桌面端音视频转写与双语字幕整理软件"><summary>4.11 Memo
+AI（桌面端音视频转写与双语字幕整理软件）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://memo.ac/"><span>https://memo.ac/</span></a> · 安装在
+Windows 和 macOS 电脑上的桌面软件。</li>
+<li><strong>目前做到了哪一步</strong>：已正式发布并售卖的独立桌面软件 ·
+<code>[官网产品页与定价页核对]</code>。</li>
+<li><strong>怎么用起来 &amp;
+要花多少钱</strong>：支持免费下载使用基础本机语音转文字功能，也可填入个人第三方大模型接口额度；官网提供
+<strong>Memo Believer 买断授权，标价 <code>$49.99</code></strong>（原价
+<code>$99</code>）。在苹果 M
+系列芯片或带独立显卡的电脑上本机转写速度更快。</li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：支持导入 YouTube
+链接、播客或本地音视频文件，完成多语种语音转文字、双语字幕翻译、AI
+摘要提炼、浮动笔记与思维导图，官网明确列出支持导出字幕、Markdown
+以及同步至 Notion。（注：关于是否支持免插件原生同步至 Obsidian
+以及内置社交引语图卡模板，本次公开页面未找到足够详细的官方说明，暂不作为核心选用依据。）</li>
+<li><strong>对你的实际用处小结</strong>：偏好电脑本地集中处理外语视频/播客双语字幕、且希望一次性买断而非按月订阅时的合适候选。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-12-google-gemini-notebook-原-notebooklm-与得到大脑-原-get-笔记"><summary>4.12
+Google Gemini Notebook（原 NotebookLM）与得到大脑（原 Get 笔记）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://support.google.com/gemininotebook/answer/16215270?hl=en">Google
+Gemini Notebook 帮助中心</a> 与 <a
+href="https://www.biji.com/">得到大脑官网</a> ·
+多来源研究学习笔记本与国内手机端语音知识库应用。</li>
+<li><strong>目前做到了哪一步</strong>：Google 已发布公告将原 NotebookLM
+更名为 <strong>Gemini Notebook</strong>，并持续上线新生成格式；原「Get
+笔记」也已正式升级更名为 <strong>「得到大脑」</strong> ·
+<code>[官方帮助中心与文档站核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱</strong>：
+<ul>
+<li><strong>Gemini Notebook</strong>：需 Google
+账号并在受支持地区使用。免费版即可建笔记本导入最多 50
+个来源并按滚动恢复的计算额度使用问答、闪卡、导图与信息图（单页信息图功能另有账号年龄及笔记本编辑权限要求）；付费随
+Google AI 订阅档位扩容。</li>
+<li><strong>得到大脑</strong>：国内手机号即开即用。<a
+href="https://doc.biji.com/docs/AyPewORJhirCEzkuiBWcvCBfn0c">官方权益文档</a>列出免费用户每月享有
+<strong>600 分钟</strong> 音视频导入额度（随手语音单条限 10
+分钟、会议/课堂录音另有单次时长限制，且<strong>免费导入额度不包含会员专属的「成果」创作权限</strong>）；Pro
+会员连续包月 <strong>35 元/月</strong>、年卡正价 <strong>399
+元/年</strong>（活动期常见 299 元/年）。</li>
+</ul></li>
+<li><strong>能干什么 &amp; 明确干不了什么</strong>：Gemini Notebook
+支持混装音频、PDF 课件与网页，生成可指定难度、可只练错题、可<strong>导出
+CSV</strong> 的复习闪卡，以及可下载 PNG
+的<strong>单页信息图</strong>；但官方明确说明<strong>通过 YouTube
+链接导入时只接受公开且有字幕的视频，且只读取字幕文字</strong>（画面里没念出的内容不会进入笔记）。得到大脑除了语音速记、手机内录直播课外，会员可在<a
+href="https://doc.biji.com/docs/N4fiw3SaPi1kqkkYUnjc0SSnnDg">「成果」功能</a>里直接拿录音或已有笔记创作文稿、保存多个修改版本，并<strong>一键选择长图或多图样式导出分享卡</strong>。</li>
+<li><strong>对你的实际用处小结</strong>：多份资料混装出考题或单页信息图直接白嫖
+Gemini
+Notebook；中文录音想在手机里一条龙改写成多张分享图，优先看得到大脑会员的成果输出。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-13-granola-meetily-anarlog-与-plaud-note-人先标重点与隐私本机会议方案"><summary>4.13
+Granola、Meetily、Anarlog 与 Plaud
+Note（人先标重点与隐私本机会议方案）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://www.granola.ai/">Granola</a>、<a
+href="https://github.com/Zackriya-Solutions/meetily">Meetily</a>、<a
+href="https://github.com/fastrepl/anarlog">Anarlog</a> 与 <a
+href="https://www.plaud.ai/products/plaud-note-ai-voice-recorder">Plaud
+Note</a> · 前三者为不派机器人进会议室的电脑端会议笔记软件，Plaud Note
+为带实体标记键的录音硬件及配套应用。</li>
+<li><strong>目前做到了哪一步</strong>：Granola 与 Plaud Note
+为成熟商业产品；开源软件 Meetily（32,814 Stars，最新
+<code>v0.5.0</code>）与 Anarlog（原 Hyprnote，9,928 Stars，最新
+<code>desktop_v1.4.35</code>）近期持续发版 ·
+<code>[官网安全/定价页与 GitHub 仓库核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 要花多少钱 &amp; 数据到底跑在哪</strong>：
+<ul>
+<li><strong>Granola</strong>：免费版可查看最近 <strong>30 天</strong>
+会议历史（注：指免费界面可见范围，不等同于云端彻底删除时间），Business
+版
+<strong><code>$14/用户/月</code></strong>。虽然它在本机采集电脑声音、不往会议室塞机器人，但<a
+href="https://www.granola.ai/security">官方安全说明</a>明确指出<strong>语音转写与
+AI 摘要均在云端服务器完成，笔记存放在美国托管的 AWS
+环境中</strong>，不满足“数据绝不出本机”的严苛内网合规要求。</li>
+<li><strong>Meetily</strong>：社区版采用 MIT 协议免费下载（Windows
+安装包要求支持 AVX2 指令集的 x64
+处理器），支持本机转写与导入已有音频，摘要可选本机 Ollama
+模型或云端服务；<a
+href="https://meetily.ai/pricing">官方定价页</a>将**区分不同发言人（谁说了什么）**和
+PDF/DOCX 高级导出列在付费 Pro 版中。</li>
+<li><strong>Anarlog</strong>：支持 macOS、Windows、Linux，社区应用采用
+<strong>MIT 协议</strong>（仓库内 <code>enterprise</code>
+企业组件目录采用商业许可证）；转写和摘要可分别选择本机模型或云端服务，<strong>必须把两项都设为本机模型才算全程离线处理</strong>。</li>
+<li><strong>Plaud
+Note</strong>：需购买实体录音卡硬件及对应转写套餐，适合线下见面开会时按一下按键标重点、会后在手机里补拍现场照片一起生成摘要。</li>
+</ul></li>
+<li><strong>对你的实际用处小结</strong>：看重“我自己敲几句重点词决定纪要结构”且不敏感数据上云，试
+Granola；公司严禁内部会议录音和文字出电脑，装 Meetily 或 Anarlog
+并确认转写和摘要两项都选了本机模型。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-14-md2card-两站点区分-流光卡片-headliner-eddy-与-dovetail-下游制卡与跨场归档"><summary>4.14
+Md2Card（两站点区分）、流光卡片、Headliner Eddy 与
+Dovetail（下游制卡与跨场归档）</summary><div class="drawer-body">
+<ul>
+<li><strong>链接与形态</strong>：<a
+href="https://md2card.com/en">md2card.com</a>、<a
+href="https://github.com/aipickgold/md2card">aipickgold/md2card（CardMD）</a>（官网
+<code>https://aipickgold.com/card-gen</code>）、<a
+href="https://fireflycard.shushiai.com/">流光卡片 FireflyCard</a>、<a
+href="https://learn.headliner.app/hc/en-us/articles/18309104154263-What-is-Eddy-s-Podcast-Promo-Pack-and-how-do-I-use-it">Headliner
+Eddy</a> 与 <a
+href="https://handbook.gitlab.com/handbook/product/ux/dovetail/">Dovetail（GitLab
+公开手册）</a> ·
+负责最后一步视觉卡片排版或跨场次访谈归档的专门工具。</li>
+<li><strong>目前做到了哪一步</strong>：均为已上线运行的在线工具或公开企业实践方法
+· <code>[各官网、GitHub 仓库与公开手册核对]</code>。</li>
+<li><strong>怎么用起来 &amp; 关键边界区分</strong>：
+<ul>
+<li><strong>区分两个同名 Md2Card 入口</strong>：一个是浏览器在线编辑器
+<code>md2card.com</code>（网页基础 Markdown
+编辑、长文拆分导出标注免费，其定价页另设 AI 图片生成积分包）；另一个是
+GitHub 仓库 <code>aipickgold/md2card</code>（MIT 协议，主推装进 Claude
+Code 对话里一句话生成小红书 <code>3:4</code> 卡片压缩包，对应站点
+<code>aipickgold.com/card-gen</code>，展示 55+
+主题）。两者并非同一个站点，选用时需看清网址与计费方式。</li>
+<li><strong>流光卡片 FireflyCard</strong>（及 302.AI
+内置卡片模块）：提供网页与浏览器插件把文字排成渐变/杂志风图片卡（基础生成免费，高级模板与批量功能付费，具体高阶价格需登录后查看）。</li>
+<li><strong>Headliner
+Eddy</strong>：面向播客创作者，输入单集音频即可产出带时间戳的章节简介、候选引语以及<strong>根据该集主题新生成的宣传配图</strong>（官方明确说明该配图是按主题生成的图像，而非原视频真实截图）。</li>
+<li><strong>Dovetail（配合 GitLab 团队规范）</strong> 与 <strong>n8n
+音频转 Notion
+自动化模板</strong>：前者适合用户研究团队把几十场访谈录像转写后按原话标签聚合成有出处支撑的洞察卡；后者（如公开的
+Google Drive 音频 → Whisper → GPT → Notion
+模板）适合只需要全自动收集整篇文字摘要的技术人员。</li>
+</ul></li>
+<li><strong>对你的实际用处小结</strong>：只在前面工具出不了你想要的社交海报比例时，再补接
+<code>md2card.com</code>、CardMD
+或流光卡片；发布时注意分清“原片真实截图”和“按主题新画的装饰配图”。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-15-本次检索范围-通道状态与未知项说明"><summary>4.15
+本次检索范围、通道状态与未知项说明</summary><div class="drawer-body">
+<ul>
+<li><strong>这次查了哪些地方（双模交叉核查）</strong>：
+<ol type="1">
+<li><strong>主模型（<code>Gemini Carbon</code>）首轮跨渠道检索</strong>：覆盖通义听悟、飞书妙记、Apple
+播客、小宇宙、BibiGPT、Podwise、Snipd、Readwise、Memo AI、Google Gemini
+Notebook（原 NotebookLM）、得到大脑（原 Get
+笔记）、Granola、Md2Card、流光卡片及 GitHub
+开源仓库（<code>JefferyHcool/BiliNote</code>、<code>Rimagination/bili-note</code>、<code>JimmySadek/video-fetcher-to-markdown</code>、<code>Zackriya-Solutions/meetily</code>、<code>fastrepl/anarlog</code>
+等 9 个仓库元数据与 README）。</li>
+<li><strong>独立模型（<code>gpt-6.2-astra · ultra</code>）两步实时联网盲搜与交叉核验（共执行
+172 次实时网页检索）</strong>：在不看初稿的独立盲搜阶段补出了
+<strong>RemNote（录音配原课件制卡）</strong>、<strong>Trupeer 与
+Scribe（软件操作录屏转分步截图手册）</strong>、<strong>腾讯会议智能录制与
+Notion AI 速记（点击纪要回听原话）</strong>、<strong>小宇宙 PLUS 官方 AI
+总结与收藏时点</strong>、<strong>得到大脑会员「成果」直出长图/多图</strong>、<strong>Plaud
+Note</strong>、<strong>Snipo</strong>、<strong>Headliner
+Eddy</strong>、<strong>GitLab 使用 Dovetail
+的公开访谈手册</strong>、<strong>MIT Visual Transcripts
+板书研究</strong>及<strong>医学院课程闪卡实验（Khurana
+等人，2026）</strong>；随后在对照初稿审查阶段逐项复核了各候选的计费入口、免费档附加限制与云端/本地数据处理边界，主模型已对全部采纳项回源核实确认。</li>
+</ol></li>
+<li><strong>查询受限或未能完全核查记录（维持 <code>部分核查</code>
+边界的原因）</strong>：
+<ol type="1">
+<li><strong>部分站点正文受限或需登录结算页</strong>：飞书妙记部分产品与版本对比帮助页在独立核验抓取时未返回完整正文（仅由可读的飞书录音豆官方文章确认基础含每月
+300 分钟转写与 2 篇智能纪要）；BiliNote 仓库指向的托管站
+<code>bilinote.app</code>
+跳转后仅显示备案与联系信息，未能核实在线托管套餐；BibiGPT
+登录后的地区活动价、<code>md2card.com</code>
+各类导出实际扣积分细则及流光卡片高级模板登录后报价本次未登录后台核实；Apple
+中国支持页 <code>/zh-cn/127831</code> 一度返回 HTTP 429，已改由 Apple
+播客中英文创作者中心与美国支持页完成规则核对；</li>
+<li><strong>初稿 GitHub 搜索短暂限流已恢复补齐</strong>：首轮一次并发 16
+个子请求调 GitHub 搜索接口曾遇每分钟 30 次限流（HTTP 403），等待 1
+分钟重置后重跑 <code>gh_scout.py search</code> 成功召回并配合
+<code>gh_scout.py audit</code> 与 <code>gh repo view</code>
+完成逐仓核对；</li>
+<li><strong>未用同一组私有素材做本机横向实测</strong>：本次未实际付费登录各商业软件或上传同一段“中文多人抢话会议
++ 中英混杂播客 +
+细小代码实操长视频”做横向跑分，因此不给出任何缺乏实测支撑的中文准确率排名或固定修改耗时承诺。</li>
+</ol></li>
+</ul>
+</div></details>
+    </main>
+  </div>
+
+  <script>
+    function toggleAllDrawers(openState) {
+      document.querySelectorAll('main.article-body details').forEach((el) => {
+        el.open = openState;
+      });
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      document.getElementById('theme-btn').textContent =
+        next === 'dark' ? '切换浅色阅读' : '切换深色阅读';
+      if (window.__rerenderMermaid) window.__rerenderMermaid(next);
+    }
+
+    function expandHashTarget() {
+      if (!window.location.hash) return;
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = document.getElementById(id);
+      if (!target) return;
+      if (target.tagName.toLowerCase() === 'details') target.open = true;
+      const parentDetails = target.closest('details');
+      if (parentDetails) parentDetails.open = true;
+    }
+    window.addEventListener('DOMContentLoaded', expandHashTarget);
+    window.addEventListener('hashchange', expandHashTarget);
+
+    document.querySelectorAll('#toc-list a').forEach((link) => {
+      link.addEventListener('click', () => {
+        const id = decodeURIComponent(link.getAttribute('href').slice(1));
+        const target = document.getElementById(id);
+        if (!target) return;
+        if (target.tagName.toLowerCase() === 'details') target.open = true;
+        const parentDetails = target.closest('details');
+        if (parentDetails) parentDetails.open = true;
+      });
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-list a'));
+    const observed = tocLinks
+      .map((a) => document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))))
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && observed.length > 0) {
+      const spy = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.id;
+              tocLinks.forEach((a) => {
+                a.classList.toggle('active', decodeURIComponent(a.getAttribute('href').slice(1)) === id);
+              });
+            }
+          });
+        },
+        { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
+      );
+      observed.forEach((el) => spy.observe(el));
+    }
+  </script>
+
+  <script type="module">
+    const diagrams = Array.from(document.querySelectorAll('.mermaid'));
+    diagrams.forEach((el) => el.setAttribute('data-raw', el.textContent));
+
+    if (diagrams.length > 0) {
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+        const mermaid = mod.default;
+        const renderAll = async (themeMode) => {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: themeMode === 'dark' ? 'dark' : 'neutral',
+            securityLevel: 'strict',
+            flowchart: { htmlLabels: true, curve: 'basis' },
+          });
+          for (const el of diagrams) {
+            el.removeAttribute('data-processed');
+            el.textContent = el.getAttribute('data-raw');
+          }
+          await mermaid.run({ nodes: diagrams });
+        };
+        window.__rerenderMermaid = renderAll;
+        await renderAll(document.documentElement.getAttribute('data-theme'));
+      } catch (err) {
+        diagrams.forEach((el) => {
+          el.style.textAlign = 'left';
+          el.style.whiteSpace = 'pre';
+          el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+          el.style.fontSize = '13px';
+        });
+      }
+    }
+  </script>
+</body>
+</html>
