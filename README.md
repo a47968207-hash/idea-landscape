@@ -2,7 +2,7 @@
 
 > **在动手写代码、立项或买软件之前，先用大白话搞清楚：围绕你真正想解决的问题，别人现在已经做到哪一步了？你顺嘴提的做法是不是已经过时了？有现成好用的就直接拿来用，不完美就看清卡点、借别人的聪明设计少走弯路。**
 
-`idea-landscape` 是一个在开源项目 [`mvanhorn/last30days-skill`](https://github.com/mvanhorn/last30days-skill) 启发下深度重构升级的**跨平台通用 Agent Skill**（遵循标准 `SKILL.md` 目录规范，兼容 **Claude Code、OpenAI Codex、Cursor、Antigravity、OpenCode** 等主流 AI 工具，核心脚本基于 Python 标准库，**零 `pip install` 第三方依赖**）。
+`idea-landscape` 是一个在开源项目 [`mvanhorn/last30days-skill`](https://github.com/mvanhorn/last30days-skill) 启发下深度重构升级的**跨平台通用 Agent Skill**（遵循标准 `SKILL.md` 目录规范，兼容 **Claude Code、OpenAI Codex、Cursor、Antigravity、OpenCode** 等主流 AI 工具；核心脚本基于 Python 标准库**零 `pip install` 依赖**，作者日常搭配 [`anysearch`](https://github.com/anysearch-ai/anysearch-skill) 实现并发原站搜索与中英文社区直连）。
 
 当你冒出一个新点子、想摸清某个细分方向目前主流怎么做、或者在纠结“直接用现成工具 vs. 自己开发”时，它会围绕你的真实目标跨渠道摸底**成熟大软件自带功能、独立产品、插件、自动化工作流与开源项目**，强制标明具体年月（`YYYY-MM`），并同源交付两份**全程说人话、清爽易扫读**的配对报告（支持一键生成顶部互跳、图片可点开放大、详情自动折叠的 HTML 阅读页）：
 
@@ -17,17 +17,20 @@
 
 在安装使用前，请务必注意：**`idea-landscape` 的效果上限，直接取决于你宿主里那个「主模型（Main Model）」能不能精准听懂人的真实意图**！
 
-- **作者本人目前日常默认使用的模型组合**：
+- **作者本人目前日常默认使用的完整配置**：
   - **主笔模型（Main Model）**：在 `Antigravity` 中默认使用 **`Gemini Carbon`**（负责拆解真实业务诉求、跨渠道检索、原站去噪核实、极简价值判断、执行四道防带偏防火墙，以及撰写双版本大白话报告）；
-  - **双模独立盲搜与复核模型（可选开启）**：通过 `@openai/codex-sdk` 默认调用 **`GPT-6.2-Astra`**（默认开启真单模最高推理档 **`max`**；仓库早期 3 套基准样板则在 `ultra` 档下实跑）。
-  - *坦诚备注：**除上述默认组合外，其他模型作者本人目前暂未亲自跑过端到端实测**。虽然按标准 `SKILL.md` 规范在各家工具里都能加载运行，但强烈建议搭配同等级的顶配旗舰模型使用。*
-- **为什么主模型必须足够强？（绝不能拿轻量快模型凑合）**
-  - 本工具最关键的两步，**一是“听懂言外之意”**（当你提问里顺嘴带了两年前的旧技术词时，模型得敏锐分清什么是你真正想解决的事、什么是已经过时的旧外壳，不能傻乎乎顺着字面老词猛搜）；**二是“在海量网页和审阅挑刺面前保持清醒做减法”**（既不漏掉关键付费墙暗坑，也不讨好审阅官搞复杂拼盘，还要把硬核结论翻译成通顺人话）。
-  - 如果换用轻量级提速模型（如各类 `Flash-Lite`、`Haiku`、`Mini`、`Sol`、`Luna` 等），极易变成机械凑关键词的流水账，也守不住防带偏边界。
-- **各平台推荐搭配的主模型档位**：
-  - **Antigravity / Google 生态**：**`Gemini Carbon`**（作者主力实测）或同代最高阶旗舰 Pro / Thinking 模型；
-  - **Claude Code / Cursor 生态**：推荐 **`Claude Opus 5.5`**（首选，长链路意图拆解与取舍判断最稳）或 **`Claude Sonnet 5.5`**（开启深度思考模式）；
-  - **OpenAI Codex / Cursor 生态**：推荐 **`GPT-6.2-Astra`**（开启 `high / xhigh / max` 高推理档）。
+  - **双模独立盲搜与复核模型（可选开启）**：通过 `@openai/codex-sdk` 默认调用 **`GPT-6.2-Astra`**（默认开启真单模最高推理档 **`max`**；仓库早期 `v1.1.0` 的 3 套基准样板则在 `ultra` 档下实跑）；
+  - **检索增强搭档**：同时安装启用了 **[`anysearch`](https://github.com/anysearch-ai/anysearch-skill)**（用于 `batch_search` 秒级并发拿原始链接，以及直搜微信公众号、知乎、Reddit 评论串与 X 动态；安装集成方式见下方第五节）。
+  - *坦诚备注：**除上述默认组合外，其他模型作者本人目前暂未亲自跑过端到端实测**。虽然按标准 `SKILL.md` 规范在各家工具里都能加载运行，但实际体验高度依赖主模型的意图理解能力。*
+- **为什么主模型必须足够强？（绝不能拿中小模型或轻量快模型凑合）**
+  - 本工具最核心的两步，**一是“听懂言外之意”**（当你提问里顺嘴带了两年前的旧技术词时，主模型得敏锐分清什么是你真正想解决的底层目标、什么是已经过时的旧外壳，不能机械顺着字面老词猛搜）；**二是“在海量网页和审阅挑刺面前保持清醒做减法”**（既不漏掉关键付费墙暗坑，也不盲从审阅官搞复杂拼盘，还要把硬核结论写成顺畅好读的大白话）。
+- **主模型推荐与避坑指南（红黑榜）**：
+  - ✅ **Antigravity / Google 生态推荐**：**`Gemini Carbon`**（作者主力实测）；
+  - ✅ **Claude 生态（Claude Code / Cursor 等）推荐**：**仅推荐 `Claude Opus` 与 `Claude Fable`**（不建议降档使用 `Sonnet` 或 `Haiku` 跑主流程）；
+  - 🚫 **目前强烈不推荐使用 OpenAI 系列模型作为「主模型（Main Model）」！**
+    - **原因很实在**：① **思维过度偏工程造轮子**——做主模型时习惯从写代码、接接口视角出发，极易漏掉普通人开箱即用的现成产品，看到外部平台有 3～4 种接口就劝你全接上，把简单选型搞重；② **容易跨场景字面穷举**——对口语提问背后的真实业务边界不如 `Gemini Carbon` / `Opus` / `Fable` 敏锐，容易拉出跑题案例冲淡主线；③ **文风生硬干瘪**——爱写电报式碎句和生造浓缩术语，很难写出让产品和业务顺畅读完的大白话报告。
+    - *(正确定位：OpenAI 模型如 `GPT-6.2-Astra` **不要当主笔总导演**，只适合在双模模式下放进后台当**“第二阶段挑刺审阅官”**专门抠硬事实与付费墙，最后仍由上面的强意图主模型把关定稿。)*
+  - 🚫 **同样不建议用作主模型**：各类 `Flash-Lite / Haiku / Mini / Sol / Luna` 等轻量提速模型。
 
 ---
 
@@ -88,9 +91,12 @@ flowchart TD
 
 ---
 
-## 三、我们自己拿它实战解决过哪些真问题？（附完整样板库）
+## 三、我们自己拿它实战解决过哪些真问题？（附完整样板库与版本说明）
 
-日常使用时不需要凑专业术语，直接用大白话口述想法即可。下面这 **5 个真实项目**都是我们自己在工作和迭代中用 `idea-landscape` 实跑过的（前 3 套已将完整双版 Markdown、可交互 HTML 与审计原件随仓库附在 [`examples/`](./examples/README.md) 中供你直接点阅）：
+日常使用时不需要凑专业术语，直接用大白话口述想法即可。下面这 **5 个真实项目**都是我们自己在工作和工具迭代中用 `idea-landscape` 实跑过的（前 3 套完整成品已收录在 [`examples/`](./examples/README.md) 中供直接点阅）：
+
+> 📌 **关于 `examples/` 样板库的历史版本说明（目前已大幅迭代升级）**：
+> 仓库 [`examples/`](./examples/README.md) 下的 3 套完整报告（项目 1～3）是在早期 **`v1.1.0` 版本**（`2026-11` · `Gemini Carbon` + `GPT-6.2-Astra · ultra`）下实跑留档的。**目前本项目已迭代至 `v1.5.5`**——相比早期 `v1.1.0` 样板，现行版本后续新增了：**① 开篇置顶 30 秒结论卡与速读版 4 列短词对比表、② 代表产品真实操作演示截图/GIF 自动提取与直达体验链、③ 强制具体 `YYYY-MM` 年月与过时旧方向纠偏、④ `anysearch` 并发社媒检索与 `clean_fetch.py` 原站去菜单续读、⑤ Codex 真单模 `max` 净室省额度底座，以及 ⑥ 审前初稿基线锁存与回复中强制披露 Codex 正负影响/潜在方向偏差**。因此你现在安装跑出的新报告，版式可读性与排雷能力均已全面超越早期样板。
 
 | 实战项目与原始纠结 | 最终帮我们解决了什么真问题？（省掉了什么弯路） | 实跑报告入口 |
 | :--- | :--- | :--- |
@@ -159,6 +165,22 @@ npx skills add a47968207-hash/idea-landscape
 ### 方式 3：手动放入 `skills/` 目录
 直接将本仓库整个文件夹放入你所用工具的 `skills/idea-landscape` 目录即可（确保 `idea-landscape/SKILL.md` 路径存在）。
 
+### 推荐配套安装：接入 `anysearch` 搜索增强（作者同款检索搭档 · 自动零配置联动）
+
+本项目作者日常实跑时搭配了开源技能 **[`anysearch-ai/anysearch-skill`](https://github.com/anysearch-ai/anysearch-skill)**。虽然不装它 `idea-landscape` 也能直接靠宿主自带搜索跑通全部流程，但装上后会自动解锁两项显著增强：**① `batch_search` 多路搜索并发秒回干净原始链接**（避免宿主单次串行搜索慢或只给重定向死链）；**② 原生直搜微信公众号（`wechatmp`）、知乎（`zhihu`）、Reddit 完整帖子加评论串（`reddit_post`）及 X（`x_top / x_latest`）实时讨论**。
+
+- **如何安装与集成（放入同级 `skills/` 目录即自动识别，无需改任何配置）**：
+  ```bash
+  # 方式 A：通过 skills CLI 一键安装
+  npx skills add anysearch-ai/anysearch-skill
+
+  # 方式 B：或直接克隆到与 idea-landscape 相同的 skills 父目录下（任选你使用的客户端目录）
+  git clone https://github.com/anysearch-ai/anysearch-skill.git ~/.agents/skills/anysearch
+  # Claude Code 用户可放 ~/.claude/skills/anysearch ；Antigravity 用户可放 ~/.gemini/config/skills/anysearch
+  ```
+- **API Key 说明（免 Key 也能直接用）**：`anysearch` 默认支持**匿名免密钥直接调用**；若高频使用想提升速率上限，可在 `https://anysearch.com/console/api-keys` 免费申请 Key 并写入 `anysearch/.env`（一行 `ANYSEARCH_API_KEY=你的密钥`）或系统环境变量。
+- **自动联动路径**：`idea-landscape` 运行时会自动探测同级 `../anysearch`、`~/.agents/skills/anysearch`、`~/.claude/skills/anysearch`、`~/.gemini/config/skills/anysearch` 等标准目录——装好后执行下方 `python3 scripts/doctor.py`，看到 `[✅ 已就绪] 并发检索与社媒加速 (anysearch)` 即代表已打通。
+
 ### 环境依赖与一键自检（渐进增强，零第三方 `pip` 依赖）
 
 随时可运行内置自检脚本查看当前环境状态：
@@ -170,9 +192,9 @@ python3 scripts/doctor.py
 | 依赖项 | 是否必选 | 作用说明 |
 | :--- | :--- | :--- |
 | **`Python 3.8+`** | **必选** | 运行内置原站去噪选段读取（`clean_fetch.py`）、演示截图提取（`fetch_demo_assets.py`）、GitHub 检索与双页 HTML 渲染脚本 |
-| **宿主自带网页搜索 + 强主模型** | **必选** | 由你使用的 AI 工具提供联网搜索，并搭配旗舰级主模型（如 `Gemini Carbon` / `Claude Opus 5.5` / `GPT-6.2-Astra`）确保精准理解意图 |
+| **宿主自带网页搜索 + 强主模型** | **必选** | 由你使用的 AI 工具提供联网搜索，并搭配顶级意图理解主模型（推荐 `Gemini Carbon` 或 `Claude Opus / Fable`；**强烈不建议用 OpenAI 模型做主模型**） |
+| **`anysearch` Skill（`v3.1.1+`）** | **强烈推荐（作者已装）** | 装入同级 `skills/` 目录即自动联动（支持免 Key 匿名或配 Key 提速），提供多词并发检索与公众号/知乎/Reddit/X 社区直搜（未装时自动退回宿主搜索） |
 | **`gh`（GitHub CLI）** | 推荐选装 | 安装后执行 `gh auth login`，即可启用 `scripts/gh_scout.py` 多通道搜代码库并核查仓库真实归档与维护状态（未装时自动退回网页搜索） |
-| **`anysearch` Skill（`v3.1.1+`）** | 可选加速 | 若同时安装了 `anysearch-ai/anysearch-skill`，自动联动 `batch_search` 秒级并发拿原始链接，并支持直搜微信公众号、知乎、Reddit 完整评论串与 X 动态 |
 | **`pandoc`** | 可选增强 | 安装后（如 `brew install pandoc`）让生成的双页 HTML 拥有更完善的复杂表格与排版细节（未装时自动启用内置纯 Python 渲染器） |
 | **`@openai/codex-sdk` & `@openai/codex`** | 可选进阶 | 若想开启**双模独立盲搜与事实/价值判断复核**，安装 Node.js 18+ 后执行 `npm i -g @openai/codex @openai/codex-sdk && codex login`（内置净室隔离 + 默认真单模最高推理档 `max` + 物理阻断子代理裂变 + 原站快照随卷送审 + 回复强制披露正负影响与潜在方向偏差；日常使用选“标准单模版”完全不需要此项） |
 
