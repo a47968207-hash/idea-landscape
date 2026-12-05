@@ -1,5 +1,9 @@
 ---
 name: idea-landscape
+version: "1.5.5"
+license: MIT
+homepage: https://github.com/a47968207-hash/idea-landscape
+repository: https://github.com/a47968207-hash/idea-landscape
 description: >-
   当冒出新点子（idea）、想摸清某个行业/细分方向目前大家怎么做（行业研究），或在纠结方案取舍与是否自研（选型与架构决策）时使用。
   跨渠道查找现成产品、成熟大软件自带功能、插件、脚本与开源项目，支持 Claude Code、Codex、Cursor、Antigravity、OpenCode

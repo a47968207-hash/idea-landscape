@@ -1,5 +1,7 @@
 # idea-landscape · 新点子摸底、行业做法研究与选型决策 Skill
 
+> 🌐 **Language**: **简体中文 (`README.md`)** | **[English (`README_EN.md`)](./README_EN.md)**
+
 > **在动手写代码、立项或买软件之前，先用大白话搞清楚：围绕你真正想解决的问题，别人现在已经做到哪一步了？你顺嘴提的做法是不是已经过时了？有现成好用的就直接拿来用，不完美就看清卡点、借别人的聪明设计少走弯路。**
 
 `idea-landscape` 是一个在开源项目 [`mvanhorn/last30days-skill`](https://github.com/mvanhorn/last30days-skill) 启发下深度重构升级的**跨平台通用 Agent Skill**（遵循标准 `SKILL.md` 目录规范，兼容 **Claude Code、OpenAI Codex、Cursor、Antigravity、OpenCode** 等主流 AI 工具；核心脚本基于 Python 标准库**零 `pip install` 依赖**，作者日常搭配 [`anysearch`](https://github.com/anysearch-ai/anysearch-skill) 实现并发原站搜索与中英文社区直连）。
