@@ -1,6 +1,6 @@
 ---
 name: idea-landscape
-version: "1.6.1"
+version: "1.7.0"
 license: MIT
 homepage: https://github.com/a47968207-hash/idea-landscape
 repository: https://github.com/a47968207-hash/idea-landscape
@@ -48,14 +48,19 @@ Whenever the user shares an inspiration or requirement, conduct one thorough, ev
 
 ## Step-by-Step Workflow
 
-### Step 0 选择调研和复核方式
+### Step 0 确认核心目的理解并选择复核方式（开跑前强制人工确认）
 
-用户已经说明本次是否启用独立复核时，沿用其选择。否则请在联网调研前询问一次，提供以下选项。
+在发起多渠道联网检索或调用独立复核前（单纯解释已有报告中的现成结论除外），主模型必须先完成以下一次性人工确认，**严禁未经确认直接埋头开搜或静默启动 Codex**：
 
-- **单模型调研**。由当前助手查找并核实资料，生成摘要和完整报告。
-- **双模型调研和独立复核**。额外使用已登录的 Codex 额度，先独立检索，再核对报告。需安装 Node.js 与 Codex SDK。
+1. **先输出对本次核心目的的理解（3～4 条简明直白陈述）**：
+   - **真正要解决的核心目的**：目标使用者是谁、处理什么资料、期望达成什么实际业务结果（将底层目的与用户提问中顺带提到的旧做法词或具体技术词剥离开）；
+   - **既定边界与不做事项**：已知的环境前提、维护成本限制及主动排除的跨场景无关方向（若原话带有预设做法词，点明将其作为待检验时效的假设）；
+   - **拍板标准（查清什么算到位）**：本次调研最终要帮用户做出哪一个具体决定。
+2. **同步确认是否启用独立复核**（若用户首句已说明是否启用复核则沿用其选择，仅请用户确认核心目的理解；否则在同一条消息中一并提供以下两项供选择，确保开跑前只暂停一次）：
+   - **双模型调研和独立复核（推荐重要决策使用）**。额外使用已登录的 Codex 额度，先让 Codex 输出对核心目的与评审框架的理解，经主模型把关无误后再执行独立盲搜与初稿核对。需安装 Node.js 与 Codex SDK。
+   - **单模型调研**。由当前助手查找并核实资料，生成速读版和完整研究报告。
 
-明确获得用户对本次独立复核的同意后才能运行 `verify_survey_sdk.mjs`。只解释已有结论时，无需再次选择调研方式。
+必须等待用户人工确认（或补充修正）核心目的理解后，将确认后的表述固化为 `<经用户人工确认的核心目的>`，再进入后续步骤。
 
 ### 复用项目文档和继续提问
 
@@ -168,20 +173,41 @@ LAST30DAYS_LIBRARY_CONTEXT=off python3 "<SKILL_DIR>/../last30days/scripts/last30
    - **Plain Language & High-Scannability Check on Full Report**: Every route title, Mermaid node, mechanism explanation, borrowing card, and candidate note MUST be written in plain everyday Chinese without coined jargon; **cap every paragraph at `≤3–4` lines (`~110` chars) with conclusion-first bold lead-ins** (never cramming 3–5 products into a 250-char semicolon paragraph); **cap `3.1` table cells at `≤45` chars** using status pills (`` `🎯 可直接试用` ``) and moving long caveats to Section 4; use `2–4` native `[!IMPORTANT]` / `[!WARNING]` / `[!TIP]` callouts across the doc; and **NEVER write raw `<details>` HTML tags inside `.md`** (keep standard `### 4.x` headings for Obsidian compatibility; `render_html_report.py` wraps drawers automatically).
    - The primary model MUST always write the initial `#### 对当前需求的价值判断` in this draft so both reports remain complete even if GPT/Codex is disabled or interrupted.
    - **If the user chose NOT to enable GPT/Codex in Step 0**: stamp the Value Judgment provenance as `[复核状态：主模型评估（本次未开启 GPT 复核）]`.
-   - **If (and ONLY if) the user confirmed enabling GPT/Codex in Step 0 (or explicitly requested it)**: run `verify_survey_sdk.mjs` as a **Fact Auditor & Same-Scene Blind-Spot Scout** (**splitting user-stated hard redlines (`--constraints`) from the primary model's tentative arena hypothesis (`--scene-hypothesis`)** so Step 1 blind scout is never trapped in a narrow framing if the primary model drew the circle too tight, plus `--evidence` pointing to `gh_scout.py`'s JSON output and/or `<slug>-local-verified-notes.md` if generated; `verify_survey_sdk.mjs` runs Step 1 inside a **zero-session-history clean-room `CODEX_HOME` (`sessions=isolated`)**, checks `5h / weekly` account quota readiness before each step, **automatically harvests 72h local `clean_fetch.py` snapshots, auto-prewarms missing cited public URLs, auto-queries `gh api` metadata & cited file excerpts for cited GitHub repos, and verifies local `./assets/*` screenshot provenance**, while enforcing `[agents].enabled = false`, `shell_tool = false`, dynamic `features list` filtering, and `--strict-config` auto-healing across Codex CLI upgrades, delivering true `gpt-*-astra · max` single-model reasoning depth without 6–8x subagent swarm quota drain):
-     ```bash
-     node "<SKILL_DIR>/scripts/verify_survey_sdk.mjs" \
-       --idea "<用户的原始灵感与需求原话>" \
-       --constraints "【用户原话硬约束】<用户原话明确拍板的场景与极简/架构红线；无明示硬约束则写无>" \
-       --scene-hypothesis "<Step 1 主模型暂定的核心业务场域与排除圈（允许盲搜在发现更优主流解法时突破纠偏）>" \
-       --survey <slug>-full-research.md \
-       [--evidence <slug>-gh-scout.json] \
-       [--evidence <slug>-local-verified-notes.md] \
-       --output <slug>-codex-audit.md \
-       --mode two-step \
-       --web-search live
-     ```
-     *(By default, `verify_survey_sdk.mjs` automatically selects the highest-version active `gpt-*-astra` model + `max` [true highest single-agent reasoning depth; do NOT pass `--reasoning-effort ultra` or `--enable-subagents` unless the user explicitly asks for multi-agent swarm fan-out], executing Step 1 scene-locked unanchored blind scout + Step 2 cross-audit & `value_review` in one script run, guarded per step by a **3-tier streamed watchdog**: `90s` startup handshake + `20m` sliding inactivity window reset on every streamed search/item event + `90m` max safety cap. NEVER manually `kill` the background task merely because >15 minutes have elapsed.)*
+   - **If (and ONLY if) the user confirmed enabling GPT/Codex in Step 0 (or explicitly requested it)**: run `verify_survey_sdk.mjs` using the **Two-Phase Intent & Framework Handshake (`先让 Codex 理解并输出核心目的与评审框架 → 主模型核验把关 → 通过后执行正式盲搜与评审 → 框架无误直接施工成稿`)**（脚本底层在零历史净室 `CODEX_HOME` 中运行，前置与步间实时校验 `5h / weekly` 配额，自动随卷注入 72 小时本地 `clean_fetch.py` 快照、自动预热缺失公开引用页、批量拉取 `gh api` 仓库元数据并校验 `./assets/*` 截图溯源，同时强制 `[agents].enabled = false` 杜绝子代理裂变消耗额度）：
+     - **阶段 A（`--phase intent-check`：先让 Codex 输出对核心目的与评审框架的理解，暂不联网盲搜）**：
+       ```bash
+       node "<SKILL_DIR>/scripts/verify_survey_sdk.mjs" \
+         --phase intent-check \
+         --idea "<用户的原始灵感与需求原话>" \
+         --confirmed-purpose "<Step 0 经用户人工确认的核心目的、边界与拍板标准>" \
+         --constraints "【用户原话硬约束】<用户原话明确拍板的场景与极简/架构红线；无明示硬约束则写无>" \
+         --scene-hypothesis "<Step 1 主模型暂定的核心业务场域与排除圈（允许盲搜在发现更优主流解法时突破纠偏）>" \
+         --output <slug>-codex-audit.md
+       ```
+       此阶段不喂入主模型初稿、不发起联网检索（默认 `high` 推理档快速完成），生成 `<slug>-codex-audit.intent.md` 与 `.intent.json`，先让 Codex 输出其对核心目的的复述理解、硬边界与排除项、预设做法假设剥离，以及拟采用的跨形态盲搜与评审框架。
+     - **阶段 B（主模型核验 Codex 的目的理解与框架 → OK 则继续正式评审 `--phase execute`，有偏差则纠偏后继续）**：
+       主模型立即阅读 `<slug>-codex-audit.intent.md`（无需再次打扰用户），对照用户已确认的核心目的核验两点：① Codex 是否准确理解了底层核心目的（有无把轻量诉求曲解成重型工程开发、有无跑出业务场域）；② 拟定的盲搜与评审框架是否合理（是否覆盖现成软件自带功能、坚持单一极简方案优先、不乱套企业立项审批八股）。
+       - **若核心目的理解与评审框架均 OK**：立即运行 `--phase execute` 启动正式两步盲搜与初稿交叉核验（最终 `<slug>-codex-audit.md` 顶部自动生成 `## 0. Codex 对本次核心目的与评审框架的理解`）：
+         ```bash
+         node "<SKILL_DIR>/scripts/verify_survey_sdk.mjs" \
+           --phase execute \
+           --intent-file <slug>-codex-audit.intent.json \
+           --idea "<用户的原始灵感与需求原话>" \
+           --confirmed-purpose "<Step 0 经用户人工确认的核心目的、边界与拍板标准>" \
+           --constraints "【用户原话硬约束】<用户原话明确拍板的场景与极简/架构红线；无明示硬约束则写无>" \
+           --scene-hypothesis "<Step 1 主模型暂定的核心业务场域与排除圈>" \
+           --survey <slug>-full-research.md \
+           [--evidence <slug>-gh-scout.json] \
+           [--evidence <slug>-local-verified-notes.md] \
+           [--steering-note "<可选：主模型针对细节边界的补充纠偏说明>"] \
+           --output <slug>-codex-audit.md \
+           --mode two-step \
+           --web-search live
+         ```
+       - **若发现理解有偏差或框架有跑偏苗头**：通过 `--steering-note "<明确指出偏差并要求按已确认核心目的与极简框架核查>"` 传入 `--phase execute` 当场纠偏（若方向严重偏离，可先带 `--steering-note` 重跑一次 `--phase intent-check` 确认掰正后再执行 `execute`），绝不让 Codex 带着错误理解去跑十几分钟的联网检索。
+     - **阶段 C（正式评审返回且框架无误后：主模型直接施工合流双报告）**：
+       *(By default, `--phase execute` automatically selects the highest-version active `gpt-*-astra` model + `max` single-agent reasoning depth, guarded per step by a **3-tier streamed watchdog**: `90s` startup handshake + `20m` sliding inactivity window + `90m` max safety cap. NEVER manually `kill` the background task merely because >15 minutes have elapsed.)*
+       拿到正式评审结果且确认框架未跑偏后，主模型无需中途停下请示用户，直接按下方四道合流防火墙回源核实并**直接施工完成《完整研究版》与《产品经理速读版》终稿**。
      - **Anti-Derailment Synthesis Firewall (主模型审后合流四道防火墙，严禁讨好审阅官照单全收)**：拿到 `<slug>-codex-audit.md/.json` 后，主模型必须逐条过以下四道筛子，最大化发挥 Codex 抠事实的优势、彻底截断其带偏倾向：
        1. **硬事实与时效排雷必改（用足正向长板）**：凡 Codex 凭权威一手文档/源码实锤抓出的**事实与时效硬伤**（如参数/上下文继承行为写反、核心功能如权限继承实际锁在企业付费版、已归档停更仓库、把过时/已被淘汰的老功能当成当前趋势示例、缺失明确 `YYYY-MM` 时间标注、被用户原话里的旧做法词框死而漏掉当前更优新方向、混入无官方依据的网传报价），主模型二次回源核实后**无条件认账修正**。
        2. **同心圆主线剪枝（严防带偏 ③：字面穷举冲淡重点）**：严格执行唯一去向裁决 `placement_decision`。程序已自动过滤 `偏离核心场域->丢弃不合入` 条目，主模型严禁从原始盲搜 JSON 里把已丢弃的场域错位案例（如企业办公 IM 搜索下的个人相册搜照片、聊旅游攻略）捡回正文！跨场域但某项具体任务动作（如点击摘要跳回权限允许的原文）确有迁移价值的，整篇最多保留 **1 张** 3.2 借鉴小卡片，严禁进入第 1、2 章主线与 3.1 重点推荐。

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 445" width="960" height="445" role="img" aria-label="idea-landscape report output preview">
+  <defs>
+    <linearGradient id="bgGrad2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <filter id="shadow2" x="-5%" y="-5%" width="110%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="445" rx="16" fill="url(#bgGrad2)"/>
+
+  <!-- Top Flow Bar -->
+  <rect x="28" y="18" width="904" height="44" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="48" y="45" fill="#e2e8f0" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.8" font-weight="600">
+    💬 口述一个产品想法 / 选型纠结
+  </text>
+  <text x="275" y="45" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">──▶</text>
+  <text x="316" y="45" fill="#e2e8f0" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.8" font-weight="600">
+    🔍 跨渠道摸底（大软件自带功能 + 现成产品 + 插件 + 开源库 + 付费墙核查）
+  </text>
+  <text x="795" y="45" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">──▶</text>
+  <text x="836" y="45" fill="#34d399" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13.8" font-weight="700">
+    📑 双报告拍板
+  </text>
+
+  <!-- Main Report Window -->
+  <g filter="url(#shadow2)">
+    <rect x="28" y="78" width="904" height="346" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+    <!-- Window Topbar -->
+    <rect x="28" y="78" width="904" height="40" rx="12" fill="#0f172a"/>
+    <circle cx="48" cy="98" r="5" fill="#ef4444"/>
+    <circle cx="64" cy="98" r="5" fill="#f59e0b"/>
+    <circle cx="80" cy="98" r="5" fill="#10b981"/>
+    <rect x="108" y="86" width="218" height="24" rx="6" fill="#2563eb"/>
+    <text x="122" y="102" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700">
+      ⚡ 《产品经理速读版》（3 分钟拍板）
+    </text>
+    <rect x="334" y="86" width="228" height="24" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+    <text x="348" y="102" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12">
+      📚 《完整研究版》（带 YYYY-MM 与原链）
+    </text>
+    <text x="720" y="102" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.5">
+      实战样板：跨平台群消息待办汇总工具摸底
+    </text>
+
+    <!-- 30s Verdict Callout -->
+    <rect x="48" y="132" width="864" height="72" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+    <text x="64" y="153" fill="#1d4ed8" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="13" font-weight="700">
+      🎯 30 秒拍板结论：建议【暂缓自研】——主流办公软件 2026 年已原生覆盖 80% 需求，自研卡在企业管理员权限放行
+    </text>
+    <text x="64" y="174" fill="#1e293b" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12">
+      • 直接能用：飞书 / 钉钉 / Slack 均已内置未读群聊摘要与 @我 待办提取，个人零开发即可开启。
+    </text>
+    <text x="64" y="193" fill="#1e293b" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12">
+      • 自研致命卡点：跨平台拉取群消息需各公司 IT 管理员后台审批放行，个人写完脚本在企业环境大概率无法接入。
+    </text>
+
+    <!-- 4-Column Short Comparison Table -->
+    <rect x="48" y="216" width="864" height="122" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    <rect x="48" y="216" width="864" height="30" rx="8" fill="#f1f5f9"/>
+    <text x="64" y="236" fill="#0f172a" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700">候选方案形态</text>
+    <text x="270" y="236" fill="#0f172a" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700">解决程度与体验</text>
+    <text x="520" y="236" fill="#0f172a" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700">真实限制 / 隐藏付费墙（已核原站）</text>
+    <text x="795" y="236" fill="#0f172a" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="700">选型建议</text>
+
+    <line x1="48" y1="246" x2="912" y2="246" stroke="#e2e8f0"/>
+    <text x="64" y="267" fill="#0f172a" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" font-weight="600">飞书 / Slack 内置 AI 摘要</text>
+    <text x="270" y="267" fill="#334155" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8">单软件内开箱即用，零维护</text>
+    <text x="520" y="267" fill="#334155" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8">高级自动汇总需商业版席位；不支持跨软件合并</text>
+    <text x="795" y="267" fill="#059669" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" font-weight="700">✅ 优先直接用</text>
+
+    <line x1="48" y1="278" x2="912" y2="278" stroke="#e2e8f0"/>
+    <text x="64" y="299" fill="#0f172a" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" font-weight="600">开源跨 IM 聚合 CLI / MCP</text>
+    <text x="270" y="299" fill="#334155" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8">可拉取多平台消息进本地 AI</text>
+    <text x="520" y="299" fill="#b91c1c" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8">需管理员审批应用权限；企微会话凭证 7 天过期</text>
+    <text x="795" y="299" fill="#d97706" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" font-weight="700">⚠️ 仅内部获批可用</text>
+
+    <line x1="48" y1="310" x2="912" y2="310" stroke="#e2e8f0"/>
+    <text x="64" y="329" fill="#0f172a" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" font-weight="600">从零自研桌面爬虫聚合器</text>
+    <text x="270" y="329" fill="#334155" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8">界面可控，但维护包袱极重</text>
+    <text x="520" y="329" fill="#b91c1c" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8">易触发企业风控封号，客户端改版即失效</text>
+    <text x="795" y="329" fill="#dc2626" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8" font-weight="700">❌ 坚决不做</text>
+
+    <!-- Bottom 10-min Litmus Test Box -->
+    <rect x="48" y="350" width="864" height="56" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.2"/>
+    <text x="64" y="372" fill="#065f46" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.2" font-weight="700">
+      🧪 10 分钟最小试金石（动手写一行代码前先做这一步）：
+    </text>
+    <text x="64" y="392" fill="#064e3b" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11.8">
+      登录你公司飞书/企微开放平台后台看一眼“读取群消息权限”是否允许普通员工自建应用申请——若必须管理员审批且拿不到，立刻止损省下两周工期。
+    </text>
+  </g>
+</svg>

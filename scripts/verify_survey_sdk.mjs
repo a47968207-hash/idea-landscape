@@ -483,9 +483,74 @@ const BLIND_SCOUT_SCHEMA = {
   additionalProperties: false,
 };
 
+const INTENT_ALIGNMENT_SCHEMA = {
+  type: "object",
+  properties: {
+    core_purpose_understanding: {
+      type: "string",
+      description:
+        "用 2~3 句直白现代汉语复述本次调研真正要解决的核心目的：目标使用者是谁、处理什么资料、最终要帮用户拍板哪一个具体决定。",
+    },
+    confirmed_boundaries_and_exclusions: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "本次必须遵守的硬前提与主动排除的跨场域跑题方向（包括不引入无关企业立项审批模板、不劝团队并存维护多套复杂方案）。",
+    },
+    method_hypothesis_vs_true_goal: {
+      type: "string",
+      description:
+        "剥离用户原话中顺带提到的预设技术词或旧做法（将其列为待检验时效的假设）与真正要解决的底层业务目的。",
+    },
+    proposed_search_and_review_framework: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "接下来拟执行的盲搜与初稿评审框架（准备覆盖哪些软件自带功能/现成产品/开源形态，以及按什么标准评判直接用现成还是自研增量、核查 YYYY-MM 时效与隐藏付费墙）。",
+    },
+  },
+  required: [
+    "core_purpose_understanding",
+    "confirmed_boundaries_and_exclusions",
+    "method_hypothesis_vs_true_goal",
+    "proposed_search_and_review_framework",
+  ],
+  additionalProperties: false,
+};
+
 const CROSS_AUDIT_SCHEMA = {
   type: "object",
   properties: {
+    core_purpose_alignment: {
+      type: "object",
+      description:
+        "在核验报告开头明确输出你对本次核心目的与评审框架的理解，并判断主模型初稿是否紧扣经用户人工确认的核心目的。",
+      properties: {
+        core_purpose_understanding: {
+          type: "string",
+          description: "清晰复述本次调研经用户确认的核心目的与拍板标准。",
+        },
+        active_review_framework: {
+          type: "array",
+          items: { type: "string" },
+          description: "本轮实际执行的核查框架与评判准则（若主模型传入了审前纠偏说明，一并体现）。",
+        },
+        draft_purpose_verdict: {
+          type: "string",
+          enum: [
+            "初稿紧扣已确认核心目的",
+            "初稿局部偏离核心目的需拉回",
+            "初稿被预设旧做法框住需纠偏",
+          ],
+        },
+      },
+      required: [
+        "core_purpose_understanding",
+        "active_review_framework",
+        "draft_purpose_verdict",
+      ],
+      additionalProperties: false,
+    },
     overall_verdict: {
       type: "string",
       description:
@@ -715,6 +780,7 @@ const CROSS_AUDIT_SCHEMA = {
     },
   },
   required: [
+    "core_purpose_alignment",
     "overall_verdict",
     "audit_coverage",
     "value_review",
@@ -3136,11 +3202,124 @@ function buildConstraintsBlock(constraintsText, sceneHypothesisText = "") {
   return `\n<explicit_scene_and_engineering_constraints>\n${parts.join("\n")}\n</explicit_scene_and_engineering_constraints>\n`;
 }
 
+function resolveTextOrFileArg(val) {
+  if (!val || typeof val !== "string") return "";
+  const trimmed = val.trim();
+  if (!trimmed) return "";
+  try {
+    if (trimmed.length < 1024 && fs.existsSync(trimmed) && fs.statSync(trimmed).isFile()) {
+      return fs.readFileSync(path.resolve(trimmed), "utf8").trim();
+    }
+  } catch {
+    // Treat as inline string
+  }
+  return trimmed;
+}
+
+function buildApprovedPurposeBlock(
+  confirmedPurposeText = "",
+  intentRecord = null,
+  steeringNoteText = ""
+) {
+  const parts = [];
+  if (confirmedPurposeText) {
+    parts.push(
+      `<user_confirmed_core_purpose>\n${confirmedPurposeText}\n</user_confirmed_core_purpose>`
+    );
+  }
+  if (intentRecord?.intent) {
+    parts.push(
+      `<approved_codex_intent_and_framework>\n${JSON.stringify(
+        intentRecord.intent,
+        null,
+        2
+      )}\n</approved_codex_intent_and_framework>`
+    );
+  }
+  if (steeringNoteText) {
+    parts.push(
+      `<primary_model_framework_steering>\n${steeringNoteText}\n</primary_model_framework_steering>`
+    );
+  }
+  return parts.length > 0 ? `\n${parts.join("\n")}\n` : "";
+}
+
+function buildIntentAlignmentPrompt({
+  ideaText,
+  confirmedPurposeText = "",
+  constraintsText = "",
+  sceneHypothesisText = "",
+  steeringNoteText = "",
+  enableSubagents = false,
+}) {
+  const ym = currentYearMonthStr();
+  const singleAgentRule = enableSubagents
+    ? ""
+    : "\n⚠️ 【单会话执行铁律】仅在当前单一主会话内完成理解归纳，严禁调用 spawn_agent、fork 或派生任何子代理。\n";
+  return `你正在执行「先验探索与现状综述（idea-landscape）」启动联网盲搜与正式评审前的**第一阶段【核心目的理解与评审框架确认】**（当前基准时间 **${ym}**）。${singleAgentRule}
+⚠️ 本回合暂不发起联网检索，也不接收主模型初稿。请围绕下方用户的原始想法、经用户人工确认的核心目的及边界说明，先按 Schema 输出你的理解与拟定核查框架，供主模型核验无误后再启动正式盲搜与评审：
+1. \`core_purpose_understanding\`：用直白现代汉语准确复述用户底层真正想解决的核心目的、目标使用者、处理的资料性质及拍板标准（绝不把轻量工具或选型需求曲解成重型企业级自研工程）；
+2. \`confirmed_boundaries_and_exclusions\`：明确列出必须遵守的硬前提与主动排除的跨场域字面跑题方向（承诺不引入无关的企业 KPI/立项审批流程，不劝团队同时维护多套复杂方案）；
+3. \`method_hypothesis_vs_true_goal\`：剥离用户提问中顺带提到的预设技术词或旧协作方式（将其列为待检验在 ${ym} 是否已过时的假设）与真正要达成的业务目的；
+4. \`proposed_search_and_review_framework\`：列出进入正式执行后你的盲搜与评审框架（涵盖成熟大软件内置功能、现成产品、插件与开源项目的跨形态检索方向，以及评判“直接用现成 vs 自研增量”、核查具体 YYYY-MM 时间标注与隐藏付费墙的标准；若下方附有 \`<primary_model_framework_steering>\` 纠偏指令，必须优先按纠偏指令修正框架）。
+${buildApprovedPurposeBlock(confirmedPurposeText, null, steeringNoteText)}${buildConstraintsBlock(
+    constraintsText,
+    sceneHypothesisText
+  )}
+<user_idea>
+${ideaText}
+</user_idea>`;
+}
+
+function renderIntentAlignmentMarkdown(intentData, meta) {
+  const lines = [
+    `# 先验综述审前核心目的理解与评审框架确认（\`${meta.model}\` · \`${meta.reasoning}\`）`,
+    "",
+    `- **生成时间**：\`${meta.timestamp}\`（耗时 \`${(meta.elapsedMs / 1000).toFixed(1)}s\`）`,
+    `- **会话 Thread ID**：\`${meta.threadId || "N/A"}\``,
+    ...(meta.confirmedPurpose
+      ? [`- **用户人工确认的核心目的**：${meta.confirmedPurpose.replace(/\r?\n+/g, " ")}`]
+      : []),
+    ...(meta.steeringNote
+      ? [`- **主模型传入的框架纠偏说明**：${meta.steeringNote.replace(/\r?\n+/g, " ")}`]
+      : []),
+    "",
+    "> 📌 **主模型核验指引**：请对照用户人工确认的核心目的检查下方 1~4 项。若理解准确且盲搜与评审框架无跑偏，立即调用 `--phase execute --intent-file <本文件同名.intent.json>` 启动正式盲搜与核验；若存在跑偏苗头，通过 `--steering-note \"...\"` 注入纠偏后再执行。",
+    "",
+    "---",
+    "",
+    "## 1. Codex 对本次核心目的的理解",
+    "",
+    intentData.core_purpose_understanding || "（未返回）",
+    "",
+    "## 2. 承诺遵守的硬边界与主动排除方向",
+    "",
+    ...(Array.isArray(intentData.confirmed_boundaries_and_exclusions) &&
+    intentData.confirmed_boundaries_and_exclusions.length > 0
+      ? intentData.confirmed_boundaries_and_exclusions.map((x) => `- ${x}`)
+      : ["- （无）"]),
+    "",
+    "## 3. 预设做法假设与真实业务目的剥离",
+    "",
+    intentData.method_hypothesis_vs_true_goal || "（未返回）",
+    "",
+    "## 4. 拟执行的跨形态盲搜与初稿评审框架",
+    "",
+    ...(Array.isArray(intentData.proposed_search_and_review_framework) &&
+    intentData.proposed_search_and_review_framework.length > 0
+      ? intentData.proposed_search_and_review_framework.map((x, idx) => `${idx + 1}. ${x}`)
+      : ["- （无）"]),
+    "",
+  ];
+  return lines.join("\n");
+}
+
 function buildBlindScoutPrompt(
   ideaText,
   constraintsText,
   enableSubagents = false,
-  sceneHypothesisText = ""
+  sceneHypothesisText = "",
+  purposeBlock = ""
 ) {
   const ym = currentYearMonthStr();
   const singleAgentRule = enableSubagents
@@ -3156,7 +3335,7 @@ function buildBlindScoutPrompt(
 2. 在界定的核心场域内，提取底层任务、输入、期望结果与关键条件；按「具体是怎么解决问题的」归纳实际发现的**当前有效**做法路线（有多少条归纳多少条，不要凑固定数字；路线名与做法说明必须用直白易懂的大白话，禁止编造『跨源扇出』『图谱外扩』之类的生造概念词），把实现形态作为每条做法下的载体标签；若某条路线是早期老做法且如今已落伍，必须明确标出其退潮时间与局限，绝不可与当前主流趋势混为一谈；
 3. **强制明确时间（精确到 YYYY-MM）并剔除过时老黄历**：对每个代表先例，只记录来源实际可证实的成果进展（仅概念文字 / 有演示或实验结果 / 有可运行代码 / 已上线可用功能或产品 / 有公开落地案例；无法确认标为未知），**必须在 observed_progress 中写明该功能推出、关键版本发布或最近活跃维护的具体年月（YYYY-MM，相对基准 ${ym}，严禁使用『近期』『最新』等模糊词）**；不要把一两年前推出但如今已停滞、下线或被新方案淘汰的功能当成当前推荐示例，不要编造链接；
 4. **高密度批处理检索纪律（严禁二三十轮碎步往返白烧缓存上下文）**：每次工具调用都会重发整段历史上下文（10万+ Token），因此**严禁把『先搜 → 下一轮打开 → 再下一轮查单个词』拆成十几二十轮碎步问答**！若在 JS \`exec\` 工具中调用 \`tools.web__run\`，必须在**同一次 \`exec\` 代码块内**用 \`Promise.all\` 并发多条高密度查询，并紧接着在同一段脚本内 \`open\` 读取关键命中结果后一次性返回，将整步工具往返总轮次严格控制在 **6 轮以内**（总检索词 10～20 条）；遇到 403/人机验证/登录墙记录一次即停，绝不死循环重试。
-${buildConstraintsBlock(constraintsText, sceneHypothesisText)}
+${purposeBlock}${buildConstraintsBlock(constraintsText, sceneHypothesisText)}
 <user_idea>
 ${ideaText}
 </user_idea>`;
@@ -3170,7 +3349,8 @@ function buildCrossAuditPrompt(
   isResume,
   evidenceBundleText = "",
   enableSubagents = false,
-  sceneHypothesisText = ""
+  sceneHypothesisText = "",
+  purposeBlock = ""
 ) {
   const constraintsBlock = buildConstraintsBlock(constraintsText, sceneHypothesisText);
   const evidenceBlock = evidenceBundleText
@@ -3187,7 +3367,7 @@ function buildCrossAuditPrompt(
 3. **防跑题冲淡主线**：纯偏题的场域错位噪音不得放入 missed_routes_and_prior_art，跨场域仅具体任务微交互可迁移的整篇最多留 1 张 3.2 借鉴卡，严禁并入前两章主线；
 4. **区分访问受阻与链接失效**：本审阅端遇到 403/429/防爬/登录墙读不到页面时记入 crawler_blocked_targets 并标为『审阅端访问受阻(403/防爬/登录墙)』（严禁据此直接要求删改初稿）；遇到 404 则标为『链接失效或已迁移(404/需查新入口)』并顺手查一次现行官方入口；
 5. **尊重用户极简红线、允许更简单一方案替代初稿自选方案、严禁多套方案并存和稀泥**：对用户已拍板的工程红线予以保留（仅查硬坑）；对初稿自行选定的方案，允许指出另一个同样只需维护一套但更省事的替代方案；除非单一方案在明确硬约束上彻底走不通，严禁要求团队同时并存维护多套接口（判断合理时请直接维持原价值判断）。
-${constraintsBlock}${evidenceBlock}
+${purposeBlock}${constraintsBlock}${evidenceBlock}
 <user_idea>
 ${ideaText}
 </user_idea>
@@ -3224,8 +3404,8 @@ ${surveyText}
    - 重点核对权威官方文档、源码与定价页，狠抓六类真硬伤：① 功能参数或机制行为写反（如子代理 \`context: fork\` 到底能否看到前文历史）；② 关键能力实际锁在付费企业版（如自动继承原系统权限锁企业版）；③ 混入无官方文档依据的网传报价数字；④ 仓库已归档停更、直达演示链接 404 失效、拿品牌 Logo/伪造图冒充真实产品操作截图、或无依据编造百分比；⑤ **时间缺失或拿过时内容误导成当前趋势**（代表示例、功能上线、公开评测、演示截图未写明具体 YYYY-MM 年月而用『近期/最新』糊弄，或把例如一年多前推出但如今已停滞/下线/被淘汰的老方案摆进『已经做到哪一步』与 3.1 重点推荐）；⑥ **被用户预设旧词框死未指出更优新方向**。
    - **同时严查术语规范与扫读版式可读性**：① 无论简版还是完整版，涉及技术机制时直接使用行业公认标准中文或英文专业术语（如 \`全文索引\`、\`混合检索\`、\`Hybrid Search\`、\`Rerank\`、\`RBAC\`、\`MCP\`、\`CLI\`、\`Token\`，直接裸用不拖括号翻译），路线名称、图节点、配置门槛与借鉴细节必须用通俗直白的现代汉语讲清，凡出现『多源扇出』『关系图谱外扩』『四态证据账本』等生造复合黑话或泛化职场黑话，指出并给出直白改写建议；② 核查版式是否清爽好扫读：开头是否有精炼结论框、自然段是否控制在 3～4 行内且有粗体结论领句（抓出两三百字不分段的分号长句墙）、3.1 表格是否单格塞入七八十字以上小作文、提示框是否滥用超过 4 个、或是否在 .md 原稿手写裸 <details> 标签破坏 Obsidian 内部 Markdown 渲染。
 6. **检查借鉴细节可执行度（concrete_borrowing_chains）**：确保用通俗直白的语言写清「来自哪个先例 → 具体借它什么聪明做法 → 怎样用到用户核心场景需求里 → 哪部分还需要自己试一下」，不重复初稿已写清的内容。
-7. **你自身输出的审阅报告同样必须术语准确规范、表达通俗直白（结论先行，证据跟后）**：用户会直接阅读你生成的核验报告。写总评、核查明细、价值判断复核与表格说理时，第一句话先直接把结论和实际业务影响讲明白，后面再接具体的文档链接、参数或价格数字；标准行业专业术语直接裸用（严禁拖括号做中英互译），禁止生造复合术语、禁止泛化职场黑话与连续破折号，也不要写成干巴巴一连串碎句的机器电报体。
-${constraintsBlock}${evidenceBlock}
+7. **你自身输出的审阅报告同样必须术语准确规范、表达通俗直白（结论先行，证据跟后）**：用户会直接阅读你生成的核验报告。写总评、核查明细、价值判断复核与表格说理时，第一句话先直接把结论和实际业务影响讲明白，后面再接具体的文档链接、参数或价格数字；标准行业专业术语直接裸用（严禁拖括号做中英互译），禁止生造复合术语、禁止泛化职场黑话与连续破折号，也不要写成干巴巴一连串碎句的机器电报体。请在 \`core_purpose_alignment\` 中先清晰复述已确认的核心目的、本轮实际执行的评审框架，并判定初稿是否紧扣该核心目的。
+${purposeBlock}${constraintsBlock}${evidenceBlock}
 <user_idea>
 ${ideaText}
 </user_idea>
@@ -3831,13 +4011,62 @@ function renderMarkdown(blindData, auditData, meta) {
       ? `${meta.agentsGuardState === "on" ? "允许派单" : "配置已禁用"}（部分步骤缺日志，已观测 ${totalSubagents} 子会话）`
       : `${meta.agentsGuardState === "on" ? "允许派单" : "配置已确认禁用"} · 实测 ${totalSubagents} 子会话`;
 
+  const purposeLines = [];
+  const cpa = auditData.core_purpose_alignment;
+  const preIntent = meta.intentAlignment || null;
+  if (cpa || preIntent || meta.confirmedPurpose) {
+    purposeLines.push("## 0. Codex 对本次核心目的与评审框架的理解（审前核验确认）", "");
+    if (meta.confirmedPurpose) {
+      purposeLines.push(
+        `- **用户人工确认的核心目的**：${meta.confirmedPurpose.replace(/\r?\n+/g, " ")}`
+      );
+    }
+    if (preIntent?.intent?.core_purpose_understanding) {
+      purposeLines.push(
+        `- **Codex 审前核心目的理解**：${preIntent.intent.core_purpose_understanding}`
+      );
+    } else if (cpa?.core_purpose_understanding) {
+      purposeLines.push(
+        `- **Codex 核心目的理解**：${cpa.core_purpose_understanding}`
+      );
+    }
+    if (preIntent?.intent?.method_hypothesis_vs_true_goal) {
+      purposeLines.push(
+        `- **预设做法假设与真实目的剥离**：${preIntent.intent.method_hypothesis_vs_true_goal}`
+      );
+    }
+    if (meta.steeringNote) {
+      purposeLines.push(
+        `- **主模型审前核验与纠偏说明**：已注入纠偏（${meta.steeringNote.replace(/\r?\n+/g, " ")}）`
+      );
+    } else if (preIntent) {
+      purposeLines.push(`- **主模型审前核验状态**：\`核心目的理解与评审框架核验通过\``);
+    }
+    if (cpa?.draft_purpose_verdict) {
+      purposeLines.push(`- **初稿与核心目的贴合度判定**：\`${cpa.draft_purpose_verdict}\``);
+    }
+    const fwList =
+      Array.isArray(cpa?.active_review_framework) && cpa.active_review_framework.length > 0
+        ? cpa.active_review_framework
+        : Array.isArray(preIntent?.intent?.proposed_search_and_review_framework)
+          ? preIntent.intent.proposed_search_and_review_framework
+          : [];
+    if (fwList.length > 0) {
+      purposeLines.push(`- **本轮执行的核查与评审框架**：`);
+      for (const item of fwList) {
+        purposeLines.push(`  - ${item}`);
+      }
+    }
+    purposeLines.push("");
+  }
+
   const lines = [
     "# 先验综述独立补搜与核验报告（`GPT Astra` via `@openai/codex-sdk`）",
     "",
     `- **核验时间**：\`${meta.timestamp}\`（耗时：${timingNote}${
       totalApiCalls > 0 ? ` · 模型往返 \`${totalApiCalls}\` 轮` : ""
     }）`,
-    `- **执行模式**：\`${meta.mode}\`（${
+    `- **执行模式**：\`${meta.mode}\` · 阶段: \`${meta.phase || "full"}\`（${
       meta.mode === "two-step"
         ? "第一步不主动提供初稿并在独立临时目录补搜以减少锚定影响 → 第二步对照初稿与一手快照核验"
         : "单步对照初稿与一手快照核验"
@@ -3876,6 +4105,7 @@ function renderMarkdown(blindData, auditData, meta) {
     "",
     "---",
     "",
+    ...purposeLines,
     "## 1. 综述实用度总评与核查覆盖范围",
     "",
     auditData.overall_verdict,
@@ -4176,6 +4406,11 @@ function renderDegradedMarkdown(meta, reason, blindData) {
 
 function parseArgs(argv) {
   const opts = {
+    phase: "full",
+    confirmedPurpose: null,
+    intentFile: null,
+    intentEffort: null,
+    steeringNote: null,
     idea: null,
     constraints: null,
     sceneHypothesis: null,
@@ -4211,6 +4446,11 @@ function parseArgs(argv) {
     else if (a === "--inherit-user-config") opts.inheritUserConfig = true;
     else if (a === "--no-auto-reset") opts.noAutoReset = true;
     else if (a === "--no-auto-prewarm") opts.noAutoPrewarm = true;
+    else if (a === "--phase") opts.phase = String(argv[++i] || "full").toLowerCase().trim();
+    else if (a === "--confirmed-purpose") opts.confirmedPurpose = argv[++i];
+    else if (a === "--intent-file") opts.intentFile = argv[++i];
+    else if (a === "--intent-effort") opts.intentEffort = argv[++i];
+    else if (a === "--steering-note") opts.steeringNote = argv[++i];
     else if (a === "--idea") opts.idea = argv[++i];
     else if (a === "--constraints") opts.constraints = argv[++i];
     else if (a === "--scene-hypothesis") opts.sceneHypothesis = argv[++i];
@@ -4240,6 +4480,13 @@ function printHelp() {
   console.log(`Usage: node verify_survey_sdk.mjs --idea "<user idea>" --survey <draft.md> --output <audit.md> [options]
 
 Options:
+  --phase <intent-check|execute|full> Two-phase handshake: 'intent-check' outputs Codex's core-purpose & framework
+                                    understanding first (no --survey needed); 'execute' runs full blind scout + audit
+                                    after primary-model check; 'full' runs single-shot (default: full)
+  --confirmed-purpose <text|file>   User-confirmed core purpose, boundary & decision criteria from Step 0 confirmation
+  --intent-file <path>              Path to *.intent.json produced by '--phase intent-check' (defaults to <output>.intent.json)
+  --intent-effort <level>           Reasoning effort for '--phase intent-check' preflight turn (default: high)
+  --steering-note <text|file>       Optional primary-model framework correction injected into 'execute' or 'intent-check'
   --idea <text_or_file>             User's original inspiration/requirement text or file path (required)
   --constraints <text_or_file>      Optional user-stated hard redlines (or labeled 【用户原话硬约束】+【主模型暂定场域假设】)
   --scene-hypothesis <text_or_file> Optional primary-model tentative arena/exclusion hypothesis (challengeable by blind scout)
@@ -4440,6 +4687,154 @@ async function main() {
     return;
   }
 
+  if (!["intent-check", "execute", "full"].includes(opts.phase)) {
+    console.error(`Error: Invalid --phase '${opts.phase}' (expected intent-check | execute | full)`);
+    process.exit(2);
+  }
+
+  const confirmedPurposeArg = resolveTextOrFileArg(opts.confirmedPurpose);
+  const steeringNoteText = resolveTextOrFileArg(opts.steeringNote);
+
+  if (opts.phase === "intent-check") {
+    if (!opts.idea || !opts.output) {
+      console.error("Error: --phase intent-check requires --idea <text_or_file> and --output <audit.md>");
+      process.exit(2);
+    }
+    const ideaTextOnly = resolveTextOrFileArg(opts.idea);
+    const constraintsOnly = resolveTextOrFileArg(opts.constraints);
+    const sceneHypOnly = resolveTextOrFileArg(opts.sceneHypothesis);
+    const outPathOnly = path.resolve(opts.output);
+    const intentJsonOut = path.resolve(
+      opts.intentFile || outPathOnly.replace(/(\.md)?$/, ".intent.json")
+    );
+    const intentMdOut = outPathOnly.replace(/(\.md)?$/, ".intent.md");
+    fs.mkdirSync(path.dirname(outPathOnly), { recursive: true });
+    fs.mkdirSync(path.dirname(intentJsonOut), { recursive: true });
+
+    const { Codex: IntentCodexClass } = await loadCodexSdk();
+    const intentBin = resolveCodexBinaryPath(IntentCodexClass);
+    const intentCleanRoom = createCleanRoomCodexEnv({
+      codexBin: intentBin,
+      serviceTier: opts.serviceTier,
+      enableSubagents: opts.enableSubagents,
+      disableShellTool: true,
+      lightweightSubagentModel: resolvedAstra.lightweightSubagentModel,
+      inheritUserConfig: opts.inheritUserConfig,
+      linkSessionHistory: false,
+    });
+    const intentTempDir = fs.mkdtempSync(path.join(os.tmpdir(), "idea-intent-check-"));
+    const tIntentStart = Date.now();
+    try {
+      if (!opts.enableSubagents && intentCleanRoom.configRejectedError) {
+        throw new Error(
+          `[CONFIG_GUARD_FAILED] 审前理解预检净室配置被当前 Codex CLI (${intentCleanRoom.codexVersion}) 拒绝：${intentCleanRoom.configRejectedError}`
+        );
+      }
+      const preQuota = await ensureCodexWeeklyQuotaReady({
+        codexBin: intentBin,
+        baseCodexHome: intentCleanRoom.baseCodexHome,
+        cleanCodexHome: intentCleanRoom.cleanCodexHome,
+        reuseCleanHome: !opts.inheritUserConfig,
+        allowAutoReset: !opts.noAutoReset,
+        quotaTracker: { consumedCount: 0, events: [], lastSnapshot: null },
+        phaseLabel: "intent_preflight",
+      });
+      if (!preQuota.allowRun) {
+        throw new QuotaPolicySkipError(
+          preQuota.reason || "Codex 配额保护策略跳过本次审前理解预检",
+          preQuota.status,
+          preQuota.snapshot
+        );
+      }
+
+      const intentInitOpts = {
+        ...(intentCleanRoom.env ? { env: intentCleanRoom.env } : {}),
+        ...(intentBin && intentBin !== "codex" && fs.existsSync(intentBin)
+          ? { codexPathOverride: intentBin }
+          : {}),
+      };
+      const intentCodex = new IntentCodexClass(
+        Object.keys(intentInitOpts).length > 0 ? intentInitOpts : undefined
+      );
+      installSafeJsonlStreamGuard(intentCodex, "idea-intent-jsonl");
+
+      let intentEffort =
+        opts.intentEffort && opts.intentEffort !== "auto"
+          ? opts.intentEffort.toLowerCase().trim()
+          : "high";
+      if ((EFFORT_RANK[effectiveReasoning] || 6) < (EFFORT_RANK[intentEffort] || 4)) {
+        intentEffort = effectiveReasoning;
+      }
+
+      const intentRes = await runTurnWithEffortFallback(
+        intentCodex,
+        {
+          sandboxMode: "read-only",
+          skipGitRepoCheck: true,
+          approvalPolicy: "never",
+          workingDirectory: intentTempDir,
+          modelReasoningEffort: intentEffort,
+          webSearchMode: "disabled",
+          ...(effectiveModel ? { model: effectiveModel } : {}),
+        },
+        null,
+        buildIntentAlignmentPrompt({
+          ideaText: ideaTextOnly,
+          confirmedPurposeText: confirmedPurposeArg,
+          constraintsText: constraintsOnly,
+          sceneHypothesisText: sceneHypOnly,
+          steeringNoteText,
+          enableSubagents: opts.enableSubagents,
+        }),
+        INTENT_ALIGNMENT_SCHEMA,
+        watchdog,
+        "step0-intent",
+        !opts.intentEffort || opts.intentEffort === "auto",
+        resolvedAstra.supportedEfforts
+      );
+
+      if (!intentRes.turn.finalResponse || !intentRes.turn.finalResponse.trim()) {
+        throw new Error("审前核心目的理解预检回合完成但返回内容为空");
+      }
+      const intentParsed = JSON.parse(intentRes.turn.finalResponse);
+      const elapsedMs = Date.now() - tIntentStart;
+      const intentLedger = inspectStepRolloutLedger(
+        [intentCleanRoom.cleanCodexHome],
+        intentRes.thread.id,
+        tIntentStart
+      );
+      const intentMeta = {
+        phase: "intent-check",
+        status: "awaiting_primary_model_approval",
+        timestamp: new Date().toISOString(),
+        elapsedMs,
+        confirmedPurpose: confirmedPurposeArg || null,
+        steeringNote: steeringNoteText || null,
+        constraints: constraintsOnly || null,
+        sceneHypothesis: sceneHypOnly || null,
+        model: effectiveModel || "default",
+        reasoning: intentRes.usedEffort,
+        threadId: intentRes.thread.id,
+        telemetry: intentRes.turn.telemetry,
+        ledger: intentLedger,
+        usage: intentRes.turn.usage || null,
+      };
+      const payload = { meta: intentMeta, intent: intentParsed };
+      fs.writeFileSync(intentJsonOut, JSON.stringify(payload, null, 2) + "\n", "utf8");
+      fs.writeFileSync(intentMdOut, renderIntentAlignmentMarkdown(intentParsed, intentMeta), "utf8");
+      console.log(`Survey Intent Alignment Markdown saved to: ${intentMdOut}`);
+      console.log(`Survey Intent Alignment JSON saved to:     ${intentJsonOut}`);
+      console.log(
+        `Model & Effort: ${intentMeta.model} (${intentMeta.reasoning}) · ${(elapsedMs / 1000).toFixed(1)}s`
+      );
+      console.log(`Intent Thread ID: ${intentMeta.threadId}`);
+      return;
+    } finally {
+      fs.rmSync(intentTempDir, { recursive: true, force: true });
+      intentCleanRoom.cleanup();
+    }
+  }
+
   if (!opts.idea || !opts.survey || !opts.output) {
     printHelp();
     process.exit(2);
@@ -4471,8 +4866,26 @@ async function main() {
   const jsonPath = path.resolve(
     opts.jsonOutput || outputPath.replace(/(\.md)?$/, ".json")
   );
+  const defaultIntentJson = outputPath.replace(/(\.md)?$/, ".intent.json");
+  const intentJsonPath = path.resolve(opts.intentFile || defaultIntentJson);
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
+
+  let loadedIntentRecord = null;
+  if ((opts.phase === "execute" || opts.intentFile) && fs.existsSync(intentJsonPath)) {
+    try {
+      loadedIntentRecord = JSON.parse(fs.readFileSync(intentJsonPath, "utf8"));
+    } catch (e) {
+      console.error(`Warning: Could not parse intent file ${intentJsonPath}: ${e.message}`);
+    }
+  }
+  const effectiveConfirmedPurpose =
+    confirmedPurposeArg || loadedIntentRecord?.meta?.confirmedPurpose || "";
+  const approvedPurposeBlock = buildApprovedPurposeBlock(
+    effectiveConfirmedPurpose,
+    loadedIntentRecord,
+    steeringNoteText
+  );
 
   const effectiveMode = opts.resume ? "audit-only" : opts.mode;
 
@@ -4635,7 +5048,8 @@ async function main() {
             ideaText,
             constraintsText,
             opts.enableSubagents,
-            sceneHypothesisText
+            sceneHypothesisText,
+            approvedPurposeBlock
           ),
           BLIND_SCOUT_SCHEMA,
           watchdog,
@@ -4726,7 +5140,8 @@ async function main() {
           Boolean(opts.resume),
           evidenceBundleText,
           opts.enableSubagents,
-          sceneHypothesisText
+          sceneHypothesisText,
+          approvedPurposeBlock
         ),
         CROSS_AUDIT_SCHEMA,
         watchdog,
@@ -4760,12 +5175,16 @@ async function main() {
     } = normalizeAuditData(rawAuditParsed);
 
     const meta = {
+      phase: opts.phase,
       status: "completed",
       degraded: false,
       timestamp: new Date().toISOString(),
       mode: effectiveMode,
       surveyName: path.basename(surveyPath),
       preAuditDraftBaseline,
+      confirmedPurpose: effectiveConfirmedPurpose || null,
+      steeringNote: steeringNoteText || null,
+      intentAlignment: loadedIntentRecord || null,
       constraints: constraintsText || null,
       sceneHypothesis: sceneHypothesisText || null,
       constraintsSource,
@@ -4796,6 +5215,7 @@ async function main() {
 
     const jsonPayload = {
       meta,
+      ...(loadedIntentRecord ? { intent_alignment: loadedIntentRecord } : {}),
       blind_scout: blindParsed,
       cross_audit: auditParsed,
       ...(discardedItems.length > 0 ? { discarded_off_scene_items: discardedItems } : {}),
@@ -4858,9 +5278,13 @@ async function main() {
       evidenceStats,
       watchdog,
       timestamp: new Date().toISOString(),
+      phase: opts.phase,
       mode: effectiveMode,
       surveyName: path.basename(surveyPath),
       preAuditDraftBaseline,
+      confirmedPurpose: effectiveConfirmedPurpose || null,
+      steeringNote: steeringNoteText || null,
+      intentAlignment: loadedIntentRecord || null,
       constraints: constraintsText || null,
       sceneHypothesis: sceneHypothesisText || null,
       constraintsSource,

@@ -44,7 +44,7 @@ Pass one or more `--root` arguments to search local Markdown files or directorie
 
 A previous study of team messages took about 15.8 minutes to draft, 14 minutes for independent research and review, and 7.5 minutes for source checks and revisions. Total time was about 37.3 minutes. Timing varies by scope, sources and model.
 
-The default research uses your assistant. Optional independent review uses an authenticated Codex account and additional quota. Install Node.js, run `npm install -g @openai/codex @openai/codex-sdk`, then run `codex login`. Choose the review mode for each new study. Web searches send queries to external services. Independent review also uses your question, constraints, draft and selected material.
+The default research uses your assistant, which first states its understanding of your core purpose and boundaries for your confirmation before searching. Optional independent review uses an authenticated Codex account and additional quota: Codex first outputs its understanding of the confirmed core purpose and review framework for the primary model to check before running independent search and draft verification. Install Node.js, run `npm install -g @openai/codex @openai/codex-sdk`, then run `codex login`. Choose the review mode for each new study. Web searches send queries to external services. Independent review also uses your question, constraints, draft and selected material.
 
 Running `install.sh` again preserves custom files. Before replacing a changed file, it backs up the previous copy under `${XDG_STATE_HOME:-~/.local/state}/idea-landscape/backups/`. Third-party installers may handle updates differently.
 
