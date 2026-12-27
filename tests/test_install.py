@@ -54,13 +54,19 @@ class InstallTest(unittest.TestCase):
         self.assertFalse(list(outside.iterdir()))
 
     def test_auto_and_no_op(self):
+        # Other programs may already use XDG_STATE_HOME.
+        state = self.home / "state"
+        state.mkdir()
+        other = state / "another-tool"
+        other.write_text("unchanged")
         self.install()
         skill = self.home / ".agents/skills/idea-landscape/SKILL.md"
         self.assertTrue(skill.is_file())
         stamp = skill.stat().st_mtime_ns
         self.install("--target", "codex")
         self.assertEqual(skill.stat().st_mtime_ns, stamp)
-        self.assertFalse((self.home / "state").exists())
+        self.assertFalse((state / "idea-landscape" / "backups").exists())
+        self.assertEqual(other.read_text(), "unchanged")
 
     def test_invalid_arguments(self):
         self.install("--target", "unknown", ok=False)
