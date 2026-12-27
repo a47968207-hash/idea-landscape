@@ -605,6 +605,22 @@ def download_verified_image(
 
     final_path.parent.mkdir(parents=True, exist_ok=True)
     final_path.write_bytes(raw_bytes)
+    try:
+        import hashlib as _hashlib
+        import time as _time
+        meta_sidecar = pathlib.Path(str(final_path) + ".meta.json")
+        meta_payload = {
+            "file": final_path.name,
+            "source_url": img_url,
+            "referer": referer or None,
+            "format": real_ext.lstrip("."),
+            "bytes": len(raw_bytes),
+            "sha256": _hashlib.sha256(raw_bytes).hexdigest()[:16],
+            "downloaded_at": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+        }
+        meta_sidecar.write_text(json.dumps(meta_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception as exc:
+        print(f"⚠️ 写入截图溯源元数据失败: {exc}", file=sys.stderr)
     return final_path, None
 
 

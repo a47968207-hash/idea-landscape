@@ -71,7 +71,7 @@ def main() -> int:
         print(f"[✅ 已就绪] 双页 HTML 增强排版 (pandoc)    : {first_line}")
     else:
         print(
-            "[✅ 内置兜底] 双页 HTML 渲染器               : 未装 `pandoc`，将自动使用脚本内置的纯 Python 渲染器（可选装 `pandoc` 获得更佳表格排版）"
+            "[✅ 内置渲染] 双页 HTML 渲染器               : 未装 `pandoc`，将自动使用脚本内置的纯 Python 渲染器（可选装 `pandoc` 获得更佳表格排版）"
         )
 
     # 4. Node + @openai/codex-sdk + Auth (Optional for Dual-Model GPT/Codex Audit)

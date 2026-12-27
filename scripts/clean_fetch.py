@@ -1237,6 +1237,44 @@ def rewrite_github_blob_to_raw(url: str) -> Optional[str]:
     return None
 
 
+def fetch_feishu_open_doc_native(
+    url: str, timeout: int = 12, max_bytes: int = 2_000_000, resolve_dns: bool = True
+) -> Optional[str]:
+    """Fetch publisher-native Markdown directly from Feishu/Lark Open Platform's public document JSON endpoint."""
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in {"open.feishu.cn", "open.larksuite.com"}:
+        return None
+    m = re.match(r"^/document/(.+?)/?$", parsed.path)
+    if not m:
+        return None
+    doc_path = "/" + m.group(1).lstrip("/")
+    api_url = f"https://{host}/document_portal/v1/document/get_detail?fullPath={urllib.parse.quote(doc_path, safe='')}"
+    res = safe_http_get(
+        api_url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        timeout=min(timeout, 12),
+        max_bytes=max_bytes,
+        resolve_dns=resolve_dns,
+    )
+    if res.get("code") != 200 or res.get("is_binary") or not res.get("text"):
+        return None
+    try:
+        payload = json.loads(res["text"])
+    except Exception:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        return None
+    md = str(data.get("content") or "").strip()
+    if len(md) < 80:
+        return None
+    title = str(data.get("title") or data.get("name") or "").strip()
+    if title and not md.lstrip().startswith("#"):
+        md = f"# {title}\n\n{md}"
+    return normalize_markdown(md)
+
+
 def looks_like_doc_url_for_md_probe(url: str) -> Optional[str]:
     parsed = urllib.parse.urlparse(url)
     path = parsed.path.rstrip("/")
@@ -1337,9 +1375,42 @@ def fetch_via_jina(
         return {"ok": False, "error": res.get("error") or "Jina Reader 返回为空", "truncated_download": False}
     if res.get("code") and res["code"] >= 400:
         return {"ok": False, "error": f"Jina Reader HTTP {res['code']}", "truncated_download": False}
+    raw_txt = res["text"].replace("\r\n", "\n")
+    m_fin = re.search(r"^Final URL:\s*(\S+)", raw_txt, re.M)
+    if m_fin:
+        fin_path = (urllib.parse.urlparse(m_fin.group(1)).path or "").lower()
+        orig_path = (urllib.parse.urlparse(target_url).path or "").lower()
+        bad_segs = ("/exception", "/404", "/error", "/captcha", "/verify")
+        if any(seg in fin_path and seg not in orig_path for seg in bad_segs):
+            return {
+                "ok": False,
+                "error": f"Jina 目标被重定向至异常或验证页 ({m_fin.group(1)})",
+                "truncated_download": False,
+            }
+    mc_idx = raw_txt.find("\nMarkdown Content:")
+    if mc_idx != -1:
+        after_mc = raw_txt[mc_idx + len("\nMarkdown Content:") :].strip()
+        if len(re.sub(r"\s+", "", after_mc)) < 60:
+            return {
+                "ok": False,
+                "error": "Jina 返回的 Markdown Content 正文为空",
+                "truncated_download": False,
+            }
+        m_title = re.search(r"^Title:\s*(.+)$", raw_txt[:mc_idx], re.M)
+        title_line = m_title.group(1).strip() if m_title else ""
+        cleaned_jina = (
+            f"# {title_line}\n\n{after_mc}"
+            if (title_line and not after_mc.lstrip().startswith("#"))
+            else after_mc
+        )
+        return {
+            "ok": True,
+            "text": normalize_markdown(cleaned_jina),
+            "truncated_download": bool(res.get("truncated_download")),
+        }
     return {
         "ok": True,
-        "text": normalize_markdown(res["text"]),
+        "text": normalize_markdown(raw_txt),
         "truncated_download": bool(res.get("truncated_download")),
     }
 
@@ -1447,10 +1518,171 @@ def load_snapshot_by_id(cache_dir: pathlib.Path, read_id: str) -> Tuple[Optional
     return rec, None
 
 
+def extract_ssr_embedded_markdown(raw_html: str, base_url: str = "") -> str:
+    """Pure-stdlib fallback for SPA pages whose visible <body> is empty before JS hydration
+    but carry article/doc content inside `__NEXT_DATA__`, `application/ld+json`, `_templateValue`, or `__INITIAL_STATE__`."""
+    blobs: List[str] = []
+    for m in re.finditer(
+        r"<script\b[^>]*(?:id=[\"']__NEXT_DATA__[\"']|type=[\"']application/ld\+json[\"'])[^>]*>([\s\S]*?)</script>",
+        raw_html,
+        re.I,
+    ):
+        cand = m.group(1).strip()
+        if len(cand) >= 120:
+            blobs.append(cand)
+    for m in re.finditer(
+        r"window\.(?:__INITIAL_STATE__|_ROUTER_DATA|__PRELOADED_STATE__|_templateValue|__SSR_DATA__|__DATA__)\s*=\s*(\{[\s\S]{120,600000}?\})\s*;?\s*</script>",
+        raw_html,
+        re.I,
+    ):
+        blobs.append(m.group(1).strip())
+    if not blobs:
+        return ""
+
+    PROSE_KEYS = {
+        "articlebody",
+        "markdown",
+        "mdcontent",
+        "rawcontent",
+        "body",
+        "content",
+        "html",
+        "htmlcontent",
+        "richcontent",
+        "answer_content",
+        "description",
+        "summary",
+        "answer",
+        "text",
+    }
+    TITLE_KEYS = {"title", "headline", "name", "subject", "question", "question_title"}
+    titles: List[str] = []
+    m_doc_title = re.search(r"<title[^>]*>([\s\S]{2,160}?)</title>", raw_html, re.I)
+    if m_doc_title:
+        dt = html.unescape(re.sub(r"\s+", " ", m_doc_title.group(1))).strip()
+        if dt:
+            titles.append(dt)
+    paragraphs: List[str] = []
+    seen: set[str] = set()
+
+    def decode_quill_delta_json(raw_str: str) -> str:
+        st = raw_str.lstrip()
+        if not st.startswith("{") or '"ops"' not in st[:240]:
+            return ""
+        try:
+            qobj = json.loads(st)
+        except Exception:
+            return ""
+        ops_lists: List[List[Any]] = []
+        if isinstance(qobj, dict):
+            if isinstance(qobj.get("ops"), list):
+                ops_lists.append(qobj["ops"])
+            else:
+                for sub in qobj.values():
+                    if isinstance(sub, dict) and isinstance(sub.get("ops"), list):
+                        ops_lists.append(sub["ops"])
+        if not ops_lists:
+            return ""
+        chunks: List[str] = []
+        for ops in ops_lists:
+            buf: List[str] = []
+            for op in ops:
+                if not isinstance(op, dict):
+                    continue
+                ins = op.get("insert")
+                if not isinstance(ins, str):
+                    continue
+                attrs = op.get("attributes") if isinstance(op.get("attributes"), dict) else {}
+                if ins == "*" and attrs.get("lmkr"):
+                    continue
+                link_raw = attrs.get("hyperlink")
+                if isinstance(link_raw, str) and ins.strip():
+                    href = ""
+                    if link_raw.startswith("{"):
+                        try:
+                            href = str(json.loads(link_raw).get("href") or "").strip()
+                        except Exception:
+                            href = ""
+                    elif link_raw.startswith(("http://", "https://")):
+                        href = link_raw
+                    if href.startswith(("http://", "https://")):
+                        ins = f"[{ins}]({href})"
+                buf.append(ins)
+            joined = re.sub(r"\n{3,}", "\n\n", "".join(buf)).strip()
+            if len(joined) >= 40:
+                chunks.append(joined)
+        return "\n\n".join(chunks).strip()
+
+    def clean_val(s: str) -> str:
+        t = s.strip()
+        quill_txt = decode_quill_delta_json(t)
+        if quill_txt:
+            return quill_txt
+        if "<" in t and ">" in t and re.search(r"</?(?:p|div|h[1-6]|ul|ol|li|table|br|span)\b", t, re.I):
+            try:
+                _, md_frag = extract_html_to_markdown(f"<body>{t}</body>", base_url)
+                if len(md_frag.strip()) >= 40:
+                    return md_frag.strip()
+            except Exception:
+                pass
+            t = re.sub(r"<br\s*/?>", "\n", t, flags=re.I)
+            t = re.sub(r"</(?:p|div|li|tr|h[1-6])>", "\n", t, flags=re.I)
+            t = re.sub(r"<[^>]+>", " ", t)
+            t = html.unescape(t)
+        return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+    def walk(obj: Any, depth: int = 0) -> None:
+        if depth > 14 or len(paragraphs) >= 120:
+            return
+        if isinstance(obj, dict):
+            # When an object contains both `content` (Quill JSON) and `html` (duplicate HTML render), prefer `html` or deduplicate
+            keys_order = sorted(obj.keys(), key=lambda x: 0 if str(x).lower() == "html" else 1)
+            for k in keys_order:
+                v = obj[k]
+                kl = str(k).lower()
+                if isinstance(v, str):
+                    if kl in TITLE_KEYS and 4 <= len(v.strip()) <= 160:
+                        tv = clean_val(v)
+                        if tv and tv not in seen:
+                            seen.add(tv)
+                            titles.append(tv)
+                    elif kl in PROSE_KEYS and len(v.strip()) >= 50:
+                        pv = clean_val(v)
+                        if len(pv) >= 45 and pv not in seen and not pv.startswith(("http://", "https://", "{", "[")):
+                            # Skip near-identical duplicate when both `html` and `content` serialized the same block
+                            norm_sig = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "", pv)[:100]
+                            if norm_sig and len(norm_sig) >= 30 and norm_sig in seen:
+                                continue
+                            if norm_sig and len(norm_sig) >= 30:
+                                seen.add(norm_sig)
+                            seen.add(pv)
+                            paragraphs.append(pv)
+                elif isinstance(v, (dict, list)):
+                    walk(v, depth + 1)
+        elif isinstance(obj, list):
+            for item in obj[:80]:
+                walk(item, depth + 1)
+
+    for b in blobs[:6]:
+        try:
+            parsed = json.loads(b)
+            walk(parsed)
+        except Exception:
+            continue
+
+    if not paragraphs:
+        return ""
+    out_parts: List[str] = []
+    if titles:
+        out_parts.append(f"# {titles[0]}")
+    out_parts.extend(paragraphs)
+    return "\n\n".join(out_parts).strip()
+
+
 def fetch_and_snapshot_url(
     url: str,
     cache_dir: pathlib.Path,
-    cache_ttl: int = 3600,
+    cache_ttl: int = 259200,
     refresh: bool = False,
     allow_jina: bool = False,
     prefer_jina: bool = False,
@@ -1508,6 +1740,28 @@ def fetch_and_snapshot_url(
     last_error: Optional[str] = None
     hinted_llms_txt: Optional[str] = None
     hard_stop_no_jina = False
+
+    # Optional: Feishu / Lark Open Platform native public Markdown JSON endpoint
+    if not prefer_jina:
+        feishu_md = fetch_feishu_open_doc_native(url, timeout=timeout, max_bytes=max_bytes, resolve_dns=resolve_dns)
+        if feishu_md:
+            stages_tried.append("feishu_open_doc_native")
+            q_f = analyze_content_quality(feishu_md, url, url, content_kind="plain_or_markdown")
+            if q_f["status"] == "ok_content":
+                return _persist_and_return(
+                    cache_dir=cache_dir,
+                    read_id=candidate_id,
+                    cache_ttl=cache_ttl,
+                    requested_url=url,
+                    final_url=url,
+                    source_stage="原站开放文档 Markdown 接口直读",
+                    stages_tried=stages_tried,
+                    quality=q_f,
+                    text=feishu_md,
+                    truncated_download=False,
+                    used_jina=False,
+                    hinted_llms_txt=None,
+                )
 
     # Optional: Rewrite public GitHub `/blob/` URLs to raw file endpoint first
     gh_raw_url = rewrite_github_blob_to_raw(url)
@@ -1742,6 +1996,30 @@ def fetch_and_snapshot_url(
                     )
                 if q_html["status"] == "blocked_or_empty" and any(p.search(html_md) for p in CHALLENGE_PATTERNS):
                     hard_stop_no_jina = True
+                elif q_html["status"] in {"blocked_or_empty", "nav_menu_only"}:
+                    ssr_md = extract_ssr_embedded_markdown(body, final_url)
+                    if ssr_md:
+                        stages_tried.append("stdlib_ssr_json_extractor")
+                        q_ssr = analyze_content_quality(ssr_md, url, final_url, content_kind="markdown_from_html")
+                        if q_ssr["status"] == "ok_content" or q_ssr["substantive_prose_chars"] > q_html["substantive_prose_chars"]:
+                            chosen_text = ssr_md
+                            chosen_source = "本地 SSR 内嵌数据提取 (Stdlib)"
+                            chosen_quality = q_ssr
+                            if q_ssr["status"] == "ok_content":
+                                return _persist_and_return(
+                                    cache_dir=cache_dir,
+                                    read_id=candidate_id,
+                                    cache_ttl=cache_ttl,
+                                    requested_url=url,
+                                    final_url=final_url,
+                                    source_stage=chosen_source,
+                                    stages_tried=stages_tried,
+                                    quality=q_ssr,
+                                    text=chosen_text,
+                                    truncated_download=truncated_download,
+                                    used_jina=False,
+                                    hinted_llms_txt=hinted_llms_txt,
+                                )
 
     # Rescue Stage: ONLY when direct mode (`not prefer_jina`) failed at local TCP/TLS/proxy transport level (`code is None`),
     # automatically rescue via local AnySearch Cloud extract if installed!
@@ -1757,7 +2035,7 @@ def fetch_and_snapshot_url(
         if as_res.get("ok") and as_res.get("text"):
             q_as = analyze_content_quality(as_res["text"], url, final_url, content_kind="markdown_from_html")
             chosen_text = as_res["text"]
-            chosen_source = "AnySearch 云端代抓兜底 (绕过本机故障代理)"
+            chosen_source = "AnySearch 云端辅助提取 (绕过本机故障代理)"
             chosen_quality = q_as
             truncated_download = bool(as_res.get("truncated_download"))
 
@@ -2230,7 +2508,7 @@ def format_result_output(
     if next_idx is not None:
         if read_id:
             header_lines.append(
-                f"\n> 📖 **后续还有 `{total - next_idx}` 个已下载字符未展示** —— 离线续读下一段：\n"
+                f"\n> 📖 **后续还有 `{total - next_idx}` 个已下载字符未展示** · 离线续读下一段：\n"
                 f"> `python3 {script_path} --read-id {read_id} --start-index {next_idx} --max-chars {max_chars}`"
             )
         else:
@@ -2314,7 +2592,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         default=str(default_secure_cache_dir()),
         help="User-private directory for temporary snapshots.",
     )
-    p.add_argument("--cache-ttl", type=int, default=3600, help="Snapshot lifetime in seconds (default: 3600).")
+    p.add_argument("--cache-ttl", type=int, default=259200, help="Snapshot lifetime in seconds (default: 259200 = 72h).")
     p.add_argument("--timeout", type=int, default=15, help="Per-request HTTP timeout in seconds (default: 15).")
     p.add_argument("--max-bytes", type=int, default=2_000_000, help="Max download bytes per HTTP response (default: 2000000).")
     p.add_argument("--max-urls", type=int, default=8, help="Max URLs processed in one batch call (default: 8).")

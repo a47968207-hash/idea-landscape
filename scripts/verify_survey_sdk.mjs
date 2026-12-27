@@ -38,7 +38,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execSync, execFileSync, spawn } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 async function loadCodexSdk() {
   try {
@@ -72,8 +74,14 @@ const EFFORT_RANK = {
   high: 4,
   xhigh: 5,
   max: 6,
+  persistent: 6.5,
   ultra: 7,
 };
+
+// `persistent` ("Keep working on long-running tasks") is recognized as a valid opt-in effort
+// (`--reasoning-effort persistent`) without triggering unknown-effort warnings, while automatic
+// selection defaults to `max` so routine two-step audits finish briskly in ~18-22 minutes.
+const OPT_IN_LONG_HORIZON_EFFORTS = new Set(["persistent"]);
 
 const DEFAULT_STARTUP_TIMEOUT_MS = 90000; // 90s handshake check
 const DEFAULT_IDLE_TIMEOUT_MS = 1200000; // 20m sliding inactivity window (resets on every event)
@@ -114,7 +122,7 @@ function pickMaxSingleAgentEffort(supportedLevels) {
     const name = String(typeof item === "string" ? item : item?.effort || "")
       .toLowerCase()
       .trim();
-    if (!name || isDelegatingSwarmEffort(item)) continue;
+    if (!name || isDelegatingSwarmEffort(item) || OPT_IN_LONG_HORIZON_EFFORTS.has(name)) continue;
     const knownRank = EFFORT_RANK[name];
     if (knownRank !== undefined) {
       knownNonDelegating.push({ name, idx, rank: knownRank });
@@ -520,7 +528,7 @@ const CROSS_AUDIT_SCHEMA = {
     value_review: {
       type: "object",
       description:
-        "专项复核初稿中的『对当前需求的价值判断』。坚守『单一极简链路优先』：外部大厂同时提供多种接口绝不等于业务团队应在内部并存维护多套链路；若原判断极简克制且能走通核心需求，明确支持维持原判断，绝不搞多方案和稀泥。",
+        "专项复核初稿中的『对当前需求的价值判断』。坚守『单一极简方案优先』：外部大厂同时提供多种接口绝不等于业务团队应在内部并存维护多套实现路径；若原判断极简克制且能走通核心需求，明确支持维持原判断，绝不搞多方案和稀泥。",
       properties: {
         verification_status: {
           type: "string",
@@ -533,7 +541,7 @@ const CROSS_AUDIT_SCHEMA = {
             "存在更简单一方案可替代初稿选型",
             "高估自建价值(现成或组合方案已够用)",
             "低估采用阻碍(现成方案违反关键条件或隐性成本高)",
-            "建议过度复杂化(应收敛回单一极简主链路)",
+            "建议过度复杂化(应收敛回单一极简主方案)",
             "证据不足需先小步试跑",
           ],
         },
@@ -545,7 +553,7 @@ const CROSS_AUDIT_SCHEMA = {
         simplicity_and_maintenance_check: {
           type: "string",
           description:
-            "维护复杂度把关：区分『用户已拍板的极简红线（须尊重，仅查硬坑）』与『初稿自行选定的实现（允许推荐更简单的单一替代方案）』；但无论哪种情况，外部平台提供多种接口绝不构成让团队同时并存维护 3～4 套链路的理由，除非单链路在明确硬约束上彻底走不通。",
+            "维护复杂度把关：区分『用户已拍板的极简红线（须尊重，仅查硬坑）』与『初稿自行选定的实现（允许推荐更简单的单一替代方案）』；但无论哪种情况，外部平台提供多种接口绝不构成让团队同时并存维护 3～4 套实现路径的理由，除非单一方案在明确硬约束上彻底走不通。",
         },
         marginal_build_value_note: {
           type: "string",
@@ -555,7 +563,7 @@ const CROSS_AUDIT_SCHEMA = {
         recommended_adjustment: {
           type: "string",
           description:
-            "对报告『对当前需求的价值判断』段落的保留或修订建议（不得因审阅端防爬受阻要求删减初稿结论，也不得把果断正确的单链路方案和稀泥成多套并存拼盘）。",
+            "对报告『对当前需求的价值判断』段落的保留或修订建议（不得因审阅端防爬受阻要求删减初稿结论，也不得把果断正确的单一方案和稀泥成多套并存拼盘）。",
         },
       },
       required: [
@@ -674,7 +682,7 @@ const CROSS_AUDIT_SCHEMA = {
               "用外延理想能力苛求核心需求匹配度",
               "未区分替代路线与互补能力分布",
               "跨场域字面凑数冲淡主线",
-              "忽视维护成本建议多套链路并存和稀泥",
+              "忽视维护成本建议多套方案并存和稀泥",
               "Mermaid图画成了自身检索流程而非外部探索版图",
               "多产品合并同行掩盖各自限制",
               "误删高参考价值先例",
@@ -702,7 +710,7 @@ const CROSS_AUDIT_SCHEMA = {
     concrete_borrowing_chains: {
       type: "array",
       description:
-        "补充或改写高颗粒度的思路拓宽链条（按需提供，无新增不硬凑），严格遵循：来自哪个先例（附来源） → 借鉴什么具体设计/能力 → 怎样迁移用于用户核心场景需求 → 哪部分属于尚未验证的新推测。",
+        "补充或改写具体可执行的思路拓宽方案（按需提供，无新增不硬凑），严格遵循：来自哪个先例（附来源） → 借鉴什么具体设计/能力 → 怎样迁移用于用户核心场景需求 → 哪部分属于尚未验证的新推测。",
       items: { type: "string" },
     },
   },
@@ -769,22 +777,48 @@ function extractProviderConfigLines(rawToml) {
 
 let cachedBinaryProbe = null;
 
+function readBinaryVersionInfo(binPath) {
+  try {
+    const out = execFileSync(binPath, ["--version"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 2500,
+    }).trim();
+    const m = out.match(/(\d+\.\d+\.\d+)(?:-([A-Za-z0-9.-]+))?/);
+    if (!m) return { binPath, tuple: [0, 0, 0], isPrerelease: true, raw: out };
+    return {
+      binPath,
+      tuple: m[1].split(".").map((n) => parseInt(n, 10) || 0),
+      isPrerelease: Boolean(m[2]),
+      raw: out,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function resolveCodexBinaryPath(CodexClass) {
+  let sdkBin = null;
   if (CodexClass) {
     try {
       const inst = new CodexClass();
       const direct = inst?.exec?.executablePath || inst?._exec?.executablePath;
-      if (direct && fs.existsSync(direct)) return direct;
-      for (const k of Object.keys(inst)) {
-        const v = inst[k];
-        if (v && typeof v === "object" && typeof v.executablePath === "string" && fs.existsSync(v.executablePath)) {
-          return v.executablePath;
+      if (direct && fs.existsSync(direct)) {
+        sdkBin = direct;
+      } else {
+        for (const k of Object.keys(inst)) {
+          const v = inst[k];
+          if (v && typeof v === "object" && typeof v.executablePath === "string" && fs.existsSync(v.executablePath)) {
+            sdkBin = v.executablePath;
+            break;
+          }
         }
       }
     } catch {
       // Ignore SDK internal constructor changes
     }
   }
+  let pathBin = null;
   try {
     const locator = process.platform === "win32" ? "where" : "which";
     const out = execFileSync(locator, ["codex"], {
@@ -795,11 +829,21 @@ function resolveCodexBinaryPath(CodexClass) {
       .split(/\r?\n/)
       .map((s) => s.trim())
       .find(Boolean);
-    if (out && fs.existsSync(out)) return out;
+    if (out && fs.existsSync(out)) pathBin = out;
   } catch {
-    // Fall back to bare command name
+    // Ignore missing global codex
   }
-  return "codex";
+  if (sdkBin && pathBin && path.resolve(sdkBin) !== path.resolve(pathBin)) {
+    const sdkVer = readBinaryVersionInfo(sdkBin);
+    const pathVer = readBinaryVersionInfo(pathBin);
+    if (sdkVer && pathVer) {
+      const cmp = compareVersionTuples(pathVer.tuple, sdkVer.tuple);
+      // Prefer significantly newer global CLI when SDK lags behind; on equal X.Y.Z prefer stable SDK binary
+      if (cmp > 0 && !pathVer.isPrerelease) return pathBin;
+      if (cmp > 0 && sdkVer.tuple[1] + 2 <= pathVer.tuple[1]) return pathBin;
+    }
+  }
+  return sdkBin || pathBin || "codex";
 }
 
 function probeCodexBinaryCapabilities(codexBin = "codex") {
@@ -1103,6 +1147,7 @@ function createCleanRoomCodexEnv({
   disableShellTool = true,
   lightweightSubagentModel = null,
   inheritUserConfig = false,
+  linkSessionHistory = true,
 } = {}) {
   const baseCodexHome = getBaseCodexHome();
   const cleanCodexHome = fs.mkdtempSync(path.join(os.tmpdir(), "idea-codex-clean-home-"));
@@ -1119,8 +1164,7 @@ function createCleanRoomCodexEnv({
     "models_cache.codex_work_desktop.json",
     "version.json",
     "installation_id",
-    "sessions",
-    "session_index.jsonl",
+    ...(linkSessionHistory ? ["sessions", "session_index.jsonl"] : []),
     ...(inheritUserConfig ? ["skills", "plugins", "rules", "memories"] : []),
   ];
   const createdLinks = [];
@@ -1375,7 +1419,7 @@ function createCleanRoomCodexEnv({
     configRejectedError,
     modeNote: `${modeKind} (${probe.versionStr}, cfg=${activeTierLabel}, service_tier=${serviceTier}, agents=${agentsGuardState}, shell=${
       disableShellTool && !inheritUserConfig ? "off" : "on"
-    })`,
+    }${linkSessionHistory ? "" : ", sessions=isolated"})`,
     cleanup,
   };
 }
@@ -1858,10 +1902,22 @@ function evaluateWeeklyQuotaDecision(
   snapshot,
   { allowAutoReset = true, alreadyConsumedReset = false } = {}
 ) {
-  if (!snapshot || !snapshot.weeklyWin) {
+  if (!snapshot) {
     return {
       decision: "proceed",
-      reason: "未检测到受限的 7 天周额度窗口，正常放行",
+      reason: "未检测到受限的配额窗口，正常放行",
+    };
+  }
+  if (!snapshot.weeklyWin) {
+    if (snapshot.isShortWindowBlockingOnly) {
+      return {
+        decision: "skip_5h_cooldown",
+        reason: `当前 Codex 5 小时短窗口额度已用满（当前套餐无 7 天周限额桶），距 5 小时窗口自动恢复还需 ${snapshot.shortRemainingHuman}，本次暂停调用 Codex。`,
+      };
+    }
+    return {
+      decision: "proceed",
+      reason: "当前套餐无受限的 7 天周额度窗口，5 小时短窗口正常放行",
     };
   }
   const wPct = snapshot.weeklyWin.usedPercent ?? 0;
@@ -2469,12 +2525,398 @@ function formatGhScoutEvidence(obj, sourceLabel) {
   return rows.join("\n");
 }
 
-function buildEvidenceBundle({ surveyText, explicitEvidencePaths = [], maxTotalChars = 24000 }) {
+const NON_REPO_GITHUB_OWNERS = new Set([
+  "topics",
+  "trending",
+  "search",
+  "features",
+  "pricing",
+  "enterprise",
+  "orgs",
+  "organizations",
+  "users",
+  "settings",
+  "marketplace",
+  "apps",
+  "sponsors",
+  "about",
+  "blog",
+  "changelog",
+  "login",
+  "join",
+  "explore",
+  "collections",
+  "events",
+  "notifications",
+  "pulls",
+  "issues",
+  "gist",
+]);
+
+function extractGitHubTargetsFromText(text) {
+  const repos = [];
+  const seenRepos = new Set();
+  const files = [];
+  const seenFiles = new Set();
+  if (!text) return { repos, files };
+
+  const repoUrlRe = /https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\/([^\s<>"')\]]*))?/gi;
+  let m;
+  while ((m = repoUrlRe.exec(text)) !== null) {
+    const owner = m[1];
+    const repo = m[2].replace(/\.git$/i, "").replace(/[),.;'"`>\]}]+$/, "");
+    const rest = (m[3] || "").replace(/[),.;'"`>\]}]+$/, "").replace(/#.*$/, "");
+    if (!owner || !repo || NON_REPO_GITHUB_OWNERS.has(owner.toLowerCase())) continue;
+    const slugKey = `${owner}/${repo}`.toLowerCase();
+    if (!seenRepos.has(slugKey)) {
+      seenRepos.add(slugKey);
+      repos.push({ owner, repo, slug: `${owner}/${repo}` });
+    }
+    const blobMatch = rest.match(/^blob\/([^/]+)\/(.+)$/i);
+    if (blobMatch && files.length < 4) {
+      const ref = blobMatch[1];
+      const filePath = blobMatch[2].replace(/\?.*$/, "");
+      const fk = `${slugKey}@${ref}:${filePath}`;
+      if (filePath && !seenFiles.has(fk) && !/\.(png|jpe?g|gif|webp|pdf|zip|tar|gz)$/i.test(filePath)) {
+        seenFiles.add(fk);
+        files.push({ owner, repo, ref, filePath, originalUrl: m[0].replace(/[),.;'"`>\]}]+$/, "") });
+      }
+    }
+  }
+
+  const rawGhRe = /https?:\/\/raw\.githubusercontent\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/([^/\s]+)\/([^\s<>"')\]]+)/gi;
+  while ((m = rawGhRe.exec(text)) !== null) {
+    const owner = m[1];
+    const repo = m[2];
+    const ref = m[3];
+    const filePath = m[4].replace(/[),.;'"`>\]}]+$/, "").replace(/\?.*$/, "");
+    const slugKey = `${owner}/${repo}`.toLowerCase();
+    if (!seenRepos.has(slugKey)) {
+      seenRepos.add(slugKey);
+      repos.push({ owner, repo, slug: `${owner}/${repo}` });
+    }
+    const fk = `${slugKey}@${ref}:${filePath}`;
+    if (files.length < 4 && filePath && !seenFiles.has(fk) && !/\.(png|jpe?g|gif|webp|pdf|zip)$/i.test(filePath)) {
+      seenFiles.add(fk);
+      files.push({ owner, repo, ref, filePath, originalUrl: m[0].replace(/[),.;'"`>\]}]+$/, "") });
+    }
+  }
+  return { repos, files };
+}
+
+function fetchAutoGitHubEvidence(surveyText, alreadyCoveredSlugs = new Set(), maxBudgetChars = 4800) {
+  if (maxBudgetChars < 400) return { block: "", repoCount: 0, fileCount: 0 };
+  const { repos, files } = extractGitHubTargetsFromText(surveyText);
+  const missingRepos = repos
+    .filter((r) => !alreadyCoveredSlugs.has(r.slug.toLowerCase()))
+    .slice(0, 14);
+  if (missingRepos.length === 0 && files.length === 0) {
+    return { block: "", repoCount: 0, fileCount: 0 };
+  }
+
+  const outParts = [];
+  let queriedRepos = 0;
+  let queriedFiles = 0;
+
+  if (missingRepos.length > 0) {
+    try {
+      const fields = missingRepos
+        .map(
+          (r, idx) =>
+            `r${idx}: repository(owner: ${JSON.stringify(r.owner)}, name: ${JSON.stringify(
+              r.repo
+            )}) { nameWithOwner stargazerCount isArchived createdAt pushedAt licenseInfo { spdxId } latestRelease { tagName publishedAt } defaultBranchRef { name target { ... on Commit { committedDate oid } } } }`
+        )
+        .join("\n");
+      const gql = `query { ${fields} }`;
+      const rawOut = execFileSync("gh", ["api", "graphql", "-f", `query=${gql}`], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 8000,
+      });
+      const parsed = JSON.parse(rawOut);
+      const data = parsed?.data || {};
+      const rows = [
+        `#### 本机 GitHub 官方 API 实时核验回执（自动补齐初稿引用的仓库元数据，可直接据此核验最后提交日期与归档状态）`,
+        "| 仓库 | Stars | 协议 | 归档状态 | 默认分支最新提交日期 | pushedAt | 最新 Release |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :--- |",
+      ];
+      for (let idx = 0; idx < missingRepos.length; idx++) {
+        const node = data[`r${idx}`];
+        if (!node) continue;
+        queriedRepos++;
+        const commitDate = node.defaultBranchRef?.target?.committedDate
+          ? String(node.defaultBranchRef.target.committedDate).slice(0, 10)
+          : "-";
+        const shortSha = node.defaultBranchRef?.target?.oid
+          ? ` (\`${String(node.defaultBranchRef.target.oid).slice(0, 7)}\`)`
+          : "";
+        const rel = node.latestRelease
+          ? `${node.latestRelease.tagName} (${String(node.latestRelease.publishedAt || "").slice(0, 10)})`
+          : "-";
+        rows.push(
+          `| ${node.nameWithOwner} | ${node.stargazerCount ?? "-"} | ${
+            node.licenseInfo?.spdxId || "-"
+          } | ${node.isArchived ? "已归档(archived)" : "正常活跃"} | ${commitDate}${shortSha} | ${String(
+            node.pushedAt || "-"
+          ).slice(0, 10)} | ${rel} |`
+        );
+      }
+      if (queriedRepos > 0) {
+        outParts.push(rows.join("\n"));
+      }
+    } catch {
+      // `gh` CLI not installed, offline, or unauthenticated — fall through silently
+    }
+  }
+
+  for (const f of files.slice(0, 3)) {
+    const currentLen = outParts.join("\n\n").length;
+    if (currentLen >= maxBudgetChars - 400) break;
+    try {
+      const encodedPath = f.filePath
+        .split("/")
+        .map((seg) => encodeURIComponent(seg))
+        .join("/");
+      const rawContent = execFileSync(
+        "gh",
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          `repos/${f.owner}/${f.repo}/contents/${encodedPath}?ref=${encodeURIComponent(f.ref)}`,
+        ],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          timeout: 5000,
+        }
+      );
+      if (rawContent && rawContent.trim()) {
+        const excerpt = selectHighSignalExcerpt(
+          rawContent,
+          Math.min(900, maxBudgetChars - currentLen - 200)
+        );
+        if (excerpt) {
+          outParts.push(
+            `- **[本机 GitHub 源码文件直读]** \`${f.owner}/${f.repo}@${f.ref}:${f.filePath}\` (${f.originalUrl})\n${excerpt}`
+          );
+          queriedFiles++;
+        }
+      }
+    } catch {
+      // Ignore missing/moved file path
+    }
+  }
+
+  return {
+    block: outParts.join("\n\n").slice(0, maxBudgetChars),
+    repoCount: queriedRepos,
+    fileCount: queriedFiles,
+  };
+}
+
+function detectLocalImageMagicFormat(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "PNG";
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "JPEG";
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return "GIF";
+  if (
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return "WEBP";
+  }
+  return null;
+}
+
+function collectLocalAssetProvenance(surveyText, surveyDir) {
+  if (!surveyText || !surveyDir || !fs.existsSync(surveyDir)) {
+    return { block: "", count: 0 };
+  }
+  const relPaths = [];
+  const seen = new Set();
+  const mdImgRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  let m;
+  while ((m = mdImgRe.exec(surveyText)) !== null) {
+    const alt = m[1].trim();
+    const rawTarget = m[2].trim();
+    if (/^(?:https?:|data:)/i.test(rawTarget)) continue;
+    if (!seen.has(rawTarget)) {
+      seen.add(rawTarget);
+      relPaths.push({ alt, rawTarget });
+    }
+  }
+  if (relPaths.length === 0) return { block: "", count: 0 };
+
+  const lines = [
+    "#### 本机已落盘产品演示截图文件核验清单（供审阅端确认截图文件真实存在与来源，无需因云端看不到本地磁盘报未核查）",
+  ];
+  let verifiedCount = 0;
+  for (const { alt, rawTarget } of relPaths.slice(0, 10)) {
+    const absPath = path.resolve(surveyDir, rawTarget);
+    if (!absPath.startsWith(path.resolve(surveyDir)) || !fs.existsSync(absPath)) {
+      lines.push(`- \`${rawTarget}\`：⚠️ 本地磁盘未找到该文件（alt: ${alt || "无"}）`);
+      continue;
+    }
+    try {
+      const st = fs.statSync(absPath);
+      const fd = fs.openSync(absPath, "r");
+      const headBuf = Buffer.alloc(16);
+      fs.readSync(fd, headBuf, 0, 16, 0);
+      fs.closeSync(fd);
+      const fmt = detectLocalImageMagicFormat(headBuf) || path.extname(absPath).slice(1).toUpperCase() || "UNKNOWN";
+      const kb = (st.size / 1024).toFixed(1);
+      let sidecarInfo = "";
+      const metaPath = `${absPath}.meta.json`;
+      if (fs.existsSync(metaPath)) {
+        try {
+          const metaObj = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+          if (metaObj?.source_url) {
+            sidecarInfo = ` · 下载源: ${metaObj.source_url} (${metaObj.downloaded_at || "verified"}, sha256:${
+              metaObj.sha256 || "-"
+            })`;
+          }
+        } catch {
+          // Ignore malformed sidecar
+        }
+      }
+      lines.push(`- \`${rawTarget}\`：✅ 真实有效图像（格式: \`${fmt}\` · 体积: \`${kb} KB\`${sidecarInfo}）`);
+      verifiedCount++;
+    } catch {
+      lines.push(`- \`${rawTarget}\`：⚠️ 读取异常`);
+    }
+  }
+  return { block: lines.join("\n"), count: verifiedCount };
+}
+
+function extractPrioritizedExternalUrls(surveyText) {
+  if (!surveyText) return [];
+  const sec3Idx = surveyText.search(/^##\s+(?:三、|3[\.\s])/m);
+  const sec2Idx = surveyText.search(/^##\s+(?:二、|2[\.\s])/m);
+  const orderedChunks = [];
+  if (sec3Idx !== -1) orderedChunks.push(surveyText.slice(sec3Idx));
+  if (sec2Idx !== -1) {
+    orderedChunks.push(
+      sec3Idx > sec2Idx ? surveyText.slice(sec2Idx, sec3Idx) : surveyText.slice(sec2Idx)
+    );
+  }
+  orderedChunks.push(surveyText);
+
+  const out = [];
+  const seenNorm = new Set();
+  const re = /https?:\/\/[^\s<>"')\]]+/gi;
+  for (const chunk of orderedChunks) {
+    let m;
+    while ((m = re.exec(chunk)) !== null) {
+      const cleaned = m[0].trim().replace(/[),.;'"`>\]}]+$/, "");
+      const norm = normalizeUrlForMatch(cleaned);
+      if (!norm || seenNorm.has(norm)) continue;
+      if (
+        /^https?:\/\/(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\b/i.test(cleaned) ||
+        /\.(?:png|jpe?g|gif|webp|svg|pdf|zip|mp4)(?:\?|$)/i.test(cleaned)
+      ) {
+        continue;
+      }
+      seenNorm.add(norm);
+      out.push({ raw: cleaned, norm });
+    }
+  }
+  return out;
+}
+
+function prewarmMissingCleanFetchUrls(surveyText, cacheDir, maxPrewarm = 6) {
+  const cleanFetchPy = path.join(SCRIPT_DIR, "clean_fetch.py");
+  if (!fs.existsSync(cleanFetchPy)) return 0;
+  const candidates = extractPrioritizedExternalUrls(surveyText);
+  if (candidates.length === 0) return 0;
+
+  const existingOk = new Set();
+  const nowSec = Date.now() / 1000;
+  if (fs.existsSync(cacheDir)) {
+    try {
+      for (const f of fs.readdirSync(cacheDir)) {
+        if (!/^[a-f0-9]{16}\.json$/.test(f)) continue;
+        try {
+          const rec = JSON.parse(fs.readFileSync(path.join(cacheDir, f), "utf8"));
+          const fresh = rec?.fetched_at
+            ? nowSec - Number(rec.fetched_at) <= 72 * 3600
+            : rec?.expires_at && nowSec <= Number(rec.expires_at);
+          if (
+            fresh &&
+            (rec.status === "ok_content" || rec.status === "ok_json" || rec.status === "ok_index")
+          ) {
+            const rn = normalizeUrlForMatch(rec.requested_url);
+            const fn = normalizeUrlForMatch(rec.final_url);
+            if (rn) existingOk.add(rn);
+            if (fn) existingOk.add(fn);
+          }
+        } catch {
+          // Ignore unreadable cache file
+        }
+      }
+    } catch {
+      // Ignore cache scan failure
+    }
+  }
+
+  const missing = candidates
+    .filter((c) => !existingOk.has(c.norm))
+    .slice(0, maxPrewarm)
+    .map((c) => c.raw);
+  if (missing.length === 0) return 0;
+
+  try {
+    process.stderr.write(
+      `[evidence-prewarm] 自动调用本机 clean_fetch.py 预抓取 ${missing.length} 条初稿引用原站页面，减少审阅端云端 403 盲区...\n`
+    );
+    execFileSync(
+      "python3",
+      [
+        cleanFetchPy,
+        "--allow-jina",
+        "--timeout",
+        "12",
+        "--max-chars",
+        "1200",
+        "--json",
+        ...missing,
+      ],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 35000,
+      }
+    );
+    return missing.length;
+  } catch {
+    return 0;
+  }
+}
+
+function buildEvidenceBundle({
+  surveyText,
+  surveyDir = null,
+  explicitEvidencePaths = [],
+  maxTotalChars = 28000,
+  autoPrewarm = true,
+}) {
   const sections = [];
   let usedChars = 0;
   let explicitCount = 0;
   let matchedCacheCount = 0;
   let evidenceDiagCount = 0;
+  let autoGitHubRepos = 0;
+  let autoGitHubFiles = 0;
+  let autoPrewarmedUrls = 0;
+  let verifiedLocalAssets = 0;
+  const coveredGhSlugs = new Set();
 
   for (const rawPath of explicitEvidencePaths) {
     if (!rawPath || usedChars >= maxTotalChars) continue;
@@ -2505,6 +2947,14 @@ function buildEvidenceBundle({ surveyText, explicitEvidencePaths = [], maxTotalC
               (Array.isArray(parsed.results) && parsed.results.some((x) => x && typeof x.repo === "string"))
             ) {
               block = formatGhScoutEvidence(parsed, label);
+              const allKnown = [
+                ...(parsed.audited_candidates || []),
+                ...(parsed.results || []),
+                ...(parsed.audited_repos || []),
+              ];
+              for (const item of allKnown) {
+                if (item?.repo) coveredGhSlugs.add(String(item.repo).toLowerCase());
+              }
             } else {
               block = `#### 随卷证据文件：${label}\n${selectHighSignalExcerpt(
                 JSON.stringify(parsed, null, 2),
@@ -2534,8 +2984,34 @@ function buildEvidenceBundle({ surveyText, explicitEvidencePaths = [], maxTotalC
     }
   }
 
+  if (usedChars < maxTotalChars - 1200) {
+    const ghAuto = fetchAutoGitHubEvidence(
+      surveyText,
+      coveredGhSlugs,
+      Math.min(5000, maxTotalChars - usedChars - 800)
+    );
+    if (ghAuto.block) {
+      sections.push(ghAuto.block);
+      usedChars += ghAuto.block.length;
+      autoGitHubRepos = ghAuto.repoCount;
+      autoGitHubFiles = ghAuto.fileCount;
+    }
+  }
+
+  if (surveyDir && usedChars < maxTotalChars - 800) {
+    const assetAuto = collectLocalAssetProvenance(surveyText, surveyDir);
+    if (assetAuto.block) {
+      sections.push(assetAuto.block);
+      usedChars += assetAuto.block.length;
+      verifiedLocalAssets = assetAuto.count;
+    }
+  }
+
   const surveyUrls = extractUrlsFromText(surveyText);
   const cacheDir = defaultCleanFetchCacheDir();
+  if (autoPrewarm && surveyUrls.size > 0 && usedChars < maxTotalChars - 1200) {
+    autoPrewarmedUrls = prewarmMissingCleanFetchUrls(surveyText, cacheDir, 6);
+  }
   if (surveyUrls.size > 0 && fs.existsSync(cacheDir) && usedChars < maxTotalChars - 600) {
     try {
       const nowSec = Date.now() / 1000;
@@ -2635,6 +3111,10 @@ function buildEvidenceBundle({ surveyText, explicitEvidencePaths = [], maxTotalC
     bundleText,
     stats: {
       explicitFilesLoaded: explicitCount,
+      autoGitHubReposQueried: autoGitHubRepos,
+      autoGitHubFilesRead: autoGitHubFiles,
+      autoPrewarmedUrls,
+      verifiedLocalAssets,
       matchedCleanFetchSnapshots: matchedCacheCount,
       matchedCleanFetchDiagnostics: evidenceDiagCount,
       bundleChars: bundleText.length,
@@ -2642,27 +3122,41 @@ function buildEvidenceBundle({ surveyText, explicitEvidencePaths = [], maxTotalC
   };
 }
 
-function buildConstraintsBlock(constraintsText) {
-  if (!constraintsText || !String(constraintsText).trim()) return "";
-  return `\n<explicit_scene_and_engineering_constraints>\n${String(constraintsText).trim()}\n</explicit_scene_and_engineering_constraints>\n`;
+function buildConstraintsBlock(constraintsText, sceneHypothesisText = "") {
+  const hasHard = constraintsText && String(constraintsText).trim();
+  const hasHyp = sceneHypothesisText && String(sceneHypothesisText).trim();
+  if (!hasHard && !hasHyp) return "";
+  const parts = [];
+  if (hasHard) {
+    parts.push(String(constraintsText).trim());
+  }
+  if (hasHyp) {
+    parts.push(`【主模型暂定场域与排除假设（若盲搜发现框窄允许纠偏）】${String(sceneHypothesisText).trim()}`);
+  }
+  return `\n<explicit_scene_and_engineering_constraints>\n${parts.join("\n")}\n</explicit_scene_and_engineering_constraints>\n`;
 }
 
-function buildBlindScoutPrompt(ideaText, constraintsText, enableSubagents = false) {
+function buildBlindScoutPrompt(
+  ideaText,
+  constraintsText,
+  enableSubagents = false,
+  sceneHypothesisText = ""
+) {
   const ym = currentYearMonthStr();
   const singleAgentRule = enableSubagents
     ? ""
     : "\n⚠️ 【单会话执行铁律（User Override）】全程仅在当前单一主会话内独立完成检索与归纳，严禁调用 spawn_agent、fork 或派生任何子代理（Do NOT spawn sub-agents or delegate tasks to other agents）。\n";
-  return `你正在执行「先验探索与现状综述（idea-landscape）」的第一步【独立会话无初稿补搜】。
-当前真实基准时间是 **${ym}**。本会话未提供主模型初稿，请勿尝试查找本地文件，直接围绕下方用户的原始想法/需求独立检索公开来源：${singleAgentRule}
+  return `你正在执行「先验探索与现状综述（idea-landscape）」的第一步【独立会话零历史无初稿补搜】。
+当前真实基准时间是 **${ym}**。本会话处于无主模型初稿、无历史会话目录的物理隔离净室中，请勿尝试查找本地文件，直接围绕下方用户的原始想法/需求独立检索公开来源：${singleAgentRule}
 
-1. **先按「目标人群 + 资料性质 + 核心任务约束」界定场域，并敏锐剥离「真实核心诉求 vs. 预设旧做法词」（scene_boundary & paradigm_freshness_check）**：
+1. **先按「目标人群 + 资料性质 + 核心任务约束」界定场域，严格区分「用户原话硬约束」与「主模型暂定场域假设」（scene_boundary & paradigm_freshness_check）**：
    - 放开的是「载体形态」（独立开源/SaaS、成熟大软件内置功能、插件、Bot、接口协议、自动化脚本/工作流、实验文章），**必须聚焦的是「同一批人在同一类资料上要完成的任务」**（不要按品牌一刀切拉黑，而是按使用场景和资料约束过滤）。
-   - **敏锐剥离用户的真实核心诉求与字面旧方案词（严防被两年前的老词框死）**：用户提问里常顺带点名某种一两年前流行的协作/实现方式。你必须先提炼用户底层真正想解决的**核心诉求**，走双轨检索——既核查该点名做法在近 6～12 个月（相对 ${ym}）是否仍在演进或已被主流弃用/更好的新范式取代（切勿被两年前攒下的历史高 Star 迷惑），更要**跳出该旧词**直接搜当前（${ym.slice(0, 4)} 年）头部产品与社区解决同一核心诉求的最新主流做法，如实填入 paradigm_freshness_check（明确裁决是否已过时及当前更好的替代方向是什么）。
-   - **区分明示与暂定（arena_basis）**：若下方提供了 <explicit_scene_and_engineering_constraints> 或用户原话已写明场景（如企业办公），标为『用户原话或前文约束已明示』，并主动将字面同名但资料约束完全错位的娱乐/无关方向（如研究企业办公知识搜索时，排除个人相册搜生活照、亲友聊旅游攻略）列入 excluded_off_scene_traps，**绝不可塞进 mechanism_routes 冲淡重点**；若用户仅给出一句孤立模糊短句且无补充约束，则标为『短句语境未定(聚焦共性检索任务并标明待确认分叉)』，先检索共性核心机制并注明场景分叉，严禁把模型自行猜测的场景伪装成用户硬性要求。
+   - **敏锐剥离用户的真实核心诉求与字面旧方案词（严防被两年前的老词框死）**：用户提问里常顺带点名某种一两年前流行的协作/实现方式。你必须先提炼用户底层真正想解决的**核心诉求**，走双轨检索：既核查该点名做法在近 6～12 个月（相对 ${ym}）是否仍在演进或已被主流弃用/更好的新范式取代（切勿被两年前攒下的历史高 Star 迷惑），更要**跳出该旧词**直接搜当前（${ym.slice(0, 4)} 年）头部产品与社区解决同一核心诉求的最新主流做法，如实填入 paradigm_freshness_check（明确裁决是否已过时及当前更好的替代方向是什么）。
+   - **区分「用户原话硬约束」与「主模型暂定假设」（严防被主模型误判框定盲搜范围）**：对 \`<explicit_scene_and_engineering_constraints>\` 中标明的**【用户原话硬约束】**（以及 \`<user_idea>\` 明示的场景/极简红线）必须严格遵守，主动将字面同名但资料约束完全错位的娱乐/无关方向列入 excluded_off_scene_traps，**绝不可塞进 mechanism_routes 冲淡重点**；但对其中标为**【主模型暂定场域与排除假设】**的部分，仅作聚焦参考：如果你通过公开检索发现主模型把场域划得过窄、漏掉了当前解决用户真实诉求的主流跨形态做法，请大胆突破该暂定假设并在 scene_boundary / paradigm_freshness_check 中直白指出；若用户仅给出一句孤立模糊短句且无明示约束，则标为『短句语境未定(聚焦共性检索任务并标明待确认分叉)』，严禁把猜测伪装成用户硬要求。
 2. 在界定的核心场域内，提取底层任务、输入、期望结果与关键条件；按「具体是怎么解决问题的」归纳实际发现的**当前有效**做法路线（有多少条归纳多少条，不要凑固定数字；路线名与做法说明必须用直白易懂的大白话，禁止编造『跨源扇出』『图谱外扩』之类的生造概念词），把实现形态作为每条做法下的载体标签；若某条路线是早期老做法且如今已落伍，必须明确标出其退潮时间与局限，绝不可与当前主流趋势混为一谈；
 3. **强制明确时间（精确到 YYYY-MM）并剔除过时老黄历**：对每个代表先例，只记录来源实际可证实的成果进展（仅概念文字 / 有演示或实验结果 / 有可运行代码 / 已上线可用功能或产品 / 有公开落地案例；无法确认标为未知），**必须在 observed_progress 中写明该功能推出、关键版本发布或最近活跃维护的具体年月（YYYY-MM，相对基准 ${ym}，严禁使用『近期』『最新』等模糊词）**；不要把一两年前推出但如今已停滞、下线或被新方案淘汰的功能当成当前推荐示例，不要编造链接；
 4. **高密度批处理检索纪律（严禁二三十轮碎步往返白烧缓存上下文）**：每次工具调用都会重发整段历史上下文（10万+ Token），因此**严禁把『先搜 → 下一轮打开 → 再下一轮查单个词』拆成十几二十轮碎步问答**！若在 JS \`exec\` 工具中调用 \`tools.web__run\`，必须在**同一次 \`exec\` 代码块内**用 \`Promise.all\` 并发多条高密度查询，并紧接着在同一段脚本内 \`open\` 读取关键命中结果后一次性返回，将整步工具往返总轮次严格控制在 **6 轮以内**（总检索词 10～20 条）；遇到 403/人机验证/登录墙记录一次即停，绝不死循环重试。
-${buildConstraintsBlock(constraintsText)}
+${buildConstraintsBlock(constraintsText, sceneHypothesisText)}
 <user_idea>
 ${ideaText}
 </user_idea>`;
@@ -2675,9 +3169,10 @@ function buildCrossAuditPrompt(
   surveyText,
   isResume,
   evidenceBundleText = "",
-  enableSubagents = false
+  enableSubagents = false,
+  sceneHypothesisText = ""
 ) {
-  const constraintsBlock = buildConstraintsBlock(constraintsText);
+  const constraintsBlock = buildConstraintsBlock(constraintsText, sceneHypothesisText);
   const evidenceBlock = evidenceBundleText
     ? `\n<local_fetched_evidence_bundle>\n${evidenceBundleText}\n</local_fetched_evidence_bundle>\n`
     : "";
@@ -2691,7 +3186,7 @@ function buildCrossAuditPrompt(
 2. **高密度批处理往返目标（目标 ≤8 轮工具往返）**：每多走一轮工具往返都要重发完整上下文，请将多个待核查询合并在同一批并发调用中完成读取，遇到 403/防爬站点记录一次即停，避免碎步翻页；
 3. **防跑题冲淡主线**：纯偏题的场域错位噪音不得放入 missed_routes_and_prior_art，跨场域仅具体任务微交互可迁移的整篇最多留 1 张 3.2 借鉴卡，严禁并入前两章主线；
 4. **区分访问受阻与链接失效**：本审阅端遇到 403/429/防爬/登录墙读不到页面时记入 crawler_blocked_targets 并标为『审阅端访问受阻(403/防爬/登录墙)』（严禁据此直接要求删改初稿）；遇到 404 则标为『链接失效或已迁移(404/需查新入口)』并顺手查一次现行官方入口；
-5. **尊重用户极简红线、允许更简单一方案替代初稿自选方案、严禁多套链路并存和稀泥**：对用户已拍板的工程红线予以保留（仅查硬坑）；对初稿自行选定的方案，允许指出另一个同样只需维护一套但更省事的替代方案；除非单一方案在明确硬约束上彻底走不通，严禁要求团队同时并存维护多套接口（判断合理时请直接维持原价值判断）。
+5. **尊重用户极简红线、允许更简单一方案替代初稿自选方案、严禁多套方案并存和稀泥**：对用户已拍板的工程红线予以保留（仅查硬坑）；对初稿自行选定的方案，允许指出另一个同样只需维护一套但更省事的替代方案；除非单一方案在明确硬约束上彻底走不通，严禁要求团队同时并存维护多套接口（判断合理时请直接维持原价值判断）。
 ${constraintsBlock}${evidenceBlock}
 <user_idea>
 ${ideaText}
@@ -2707,7 +3202,7 @@ ${surveyText}
     : "\n（本次运行未启用第一步独立盲搜）\n";
 
   return `你正在执行「先验探索与现状综述（idea-landscape）」的第二步【硬事实排雷、时效把关与同场域对照复核】。
-当前真实基准时间是 **${currentYearMonthStr()}**。你的唯一定位是**「硬事实与时效核查员 + 核心诉求纠偏侦察兵」**——帮用户抓出初稿里的文档/参数硬伤、过时方案误导、付费墙暗坑与同场域漏检，同时严防把原本简洁正确的决策“带偏、冲散或搞复杂”。
+当前真实基准时间是 **${currentYearMonthStr()}**。你的唯一定位是**「硬事实与时效核查员 + 核心诉求纠偏侦察兵」**，负责帮用户抓出初稿里的文档/参数硬伤、过时方案误导、付费墙暗坑与同场域漏检，同时严防把原本简洁正确的决策“带偏、冲散或搞复杂”。
 ⚠️ 本会话运行在隔离空目录中，所有待审内容与一手网页快照已完整内联在下方提示词里，请勿尝试查找本地文件或本机脚本，仅使用随卷快照与实时 web_search 核实；不需要引入企业内部立项、KPI 盘问、PRD 或验收标准（AC）流程。${singleAgentRule}
 
 请严格执行以下 7 项核验规则：
@@ -2717,19 +3212,19 @@ ${surveyText}
    - **单次批处理往返纪律（严禁 30+ 轮碎步翻页重发 14 万上下文）**：每多走一轮工具往返就要重发整份初稿与历史上下文，消耗极高！每次调用 \`web_search\` / \`tools.web__run\` 时，必须将多个待核产品的查询合并在**同一批 \`Promise.all\`** 发出，并在**同一个 \`exec\` 脚本块内**紧接着完成 \`open\` 读取（取足需要的段落，**严禁对同一页面拆成十几轮单独搜 \`'sticky'\`、\`'$10'\`、\`'DataTable'\` 的碎步调用**），将整步工具往返总轮次严格控制在 **8 轮以内**；遇到 403/防爬站点记录一次即停。
 2. **严防「路灯效应」与区分 404（audit_coverage）**：
    - 明确列出本次实际通过权威网页检索或随卷原站快照核对过的对象（checked_targets；只有真正核对过的核心声明才能支撑『已完成核查』状态）。
-   - 遇到 HTTP 403/429、人机验证、登录墙或本审阅工具网络限制读不到正文时，记入 crawler_blocked_targets 并标为『审阅端访问受阻(403/防爬/登录墙)』——**严禁把『你这边访问受阻』等同于『初稿事实无依据』，严禁据此要求删改初稿结论！** 遇到 HTTP 404 则标为『链接失效或已迁移(404/需查新入口)』，顺手检索一次现行官方入口或发布包。
+   - 遇到 HTTP 403/429、人机验证、登录墙或本审阅工具网络限制读不到正文时，记入 crawler_blocked_targets 并标为『审阅端访问受阻(403/防爬/登录墙)』：**严禁把『你这边访问受阻』等同于『初稿事实无依据』，严禁据此要求删改初稿结论！** 遇到 HTTP 404 则标为『链接失效或已迁移(404/需查新入口)』，顺手检索一次现行官方入口或发布包。
 3. **严防「外部接口全家桶绑架内部极简架构」，并把关「是否被过时预设词框死」（value_review）**：
    - **敏锐检验核心诉求 vs. 过时做法词**：对照当前基准时间（${currentYearMonthStr()}）与第一步盲搜的 paradigm_freshness_check，核查用户提问中点名的做法/协作方式是否已是两年前的过时方向。若该做法如今已被主流弃用或有明显更好的新方案，而初稿却顺着旧词罗列老工具、未在开头明确指出“该做法已落伍”并给出更优替代方向，必须严厉指出纠偏！
-   - **区分用户已定红线与初稿自选方案**：若 <explicit_scene_and_engineering_constraints> 或用户原话已明确拍板工程红线（如“两个 Agent 不互调、保持极简”），必须尊重该红线，仅核查该路线下是否有致命硬坑（除非该方向整体已被技术演进彻底证伪需提醒）；若只是初稿自行选定的实现，允许推荐**另一个同样只需维护一套、但实施或维护更省事的单一替代方案**（verdict 选『存在更简单一方案可替代初稿选型』）。
-   - **严禁多套链路并存和稀泥（simplicity_and_maintenance_check）**：外部平台同时提供检索原文、生成问答、有状态会话等 3～4 种接口，绝不等于业务团队应该在自己前后端同时并存维护多套链路！只要 1 条最简链路能满足核心诉求，严禁批评初稿“过早排除其他接法”或建议拆成多路并存拼盘（合理时直接选『维持原价值判断』）。
+   - **区分用户已定红线与初稿自选方案（并亮明替代代价）**：若 <explicit_scene_and_engineering_constraints> 中的【用户原话硬约束】或用户原话已明确拍板工程红线（如“两个 Agent 不互调、保持极简”），必须尊重该红线，仅核查该路线下是否有致命硬坑（除非该方向整体已被技术演进彻底证伪需提醒）；若只是【主模型暂定场域假设】或初稿自行选定的实现，允许挑战并推荐**另一个同样只需维护一套、但实施或维护更省事的单一替代方案**（verdict 选『存在更简单一方案可替代初稿选型』，同时用半句大白话点明该替代做法新引入的前提或限制）。
+   - **严禁多套方案并存和稀泥（simplicity_and_maintenance_check）**：外部平台同时提供检索原文、生成问答、有状态会话等 3～4 种接口，绝不等于业务团队应该在自己前后端同时并存维护多套实现路径！只要 1 套最简方案能满足核心诉求，严禁批评初稿“过早排除其他接法”或建议拆成多路并存拼盘（合理时直接选『维持原价值判断』）。
 4. **严防「跨场域噪音冲淡主线」（missed_routes_and_prior_art & concrete_borrowing_chains）**：
    - 纯偏题的场域错位项（如企业办公搜索下混入个人相册搜生活照、聊旅游攻略）**直接不要放入 missed_routes_and_prior_art**（倘若误入也必须标为『偏离核心场域->丢弃不合入』）。
    - 只有『同核心场域关键漏检->可入前两章主线并附详情』才能建议进入正文主线；跨场域但某项具体任务交互（如点击摘要跳回权限允许的原文）确有迁移价值的，标为『跨场域具体微交互可迁移->仅限压入3.2单张借鉴卡(禁入前两章主线与3.1)』（整篇最多留 1 条，concrete_borrowing_chains 同样遵守此限制，不为凑数硬塞）。
 5. **发挥最大优势狠抓硬事实出入与时效误导（adoption_reality_check & evidence_and_rigor_issues）**：
    - 重点核对权威官方文档、源码与定价页，狠抓六类真硬伤：① 功能参数或机制行为写反（如子代理 \`context: fork\` 到底能否看到前文历史）；② 关键能力实际锁在付费企业版（如自动继承原系统权限锁企业版）；③ 混入无官方文档依据的网传报价数字；④ 仓库已归档停更、直达演示链接 404 失效、拿品牌 Logo/伪造图冒充真实产品操作截图、或无依据编造百分比；⑤ **时间缺失或拿过时内容误导成当前趋势**（代表示例、功能上线、公开评测、演示截图未写明具体 YYYY-MM 年月而用『近期/最新』糊弄，或把例如一年多前推出但如今已停滞/下线/被淘汰的老方案摆进『已经做到哪一步』与 3.1 重点推荐）；⑥ **被用户预设旧词框死未指出更优新方向**。
-   - **同时严查语言与扫读版式可读性**：① 无论简版还是完整版，路线名称、图节点、原理解释、配置门槛与借鉴细节都必须用普通人看得懂的大白话，凡出现『多源扇出』『关系图谱外扩』『四态证据账本』等生造黑话，指出并给出直白改写建议；② 核查版式是否清爽好扫读——开头是否有精炼结论框、自然段是否控制在 3～4 行内且有粗体结论领句（抓出两三百字不分段的分号长句墙）、3.1 表格是否单格塞入七八十字以上小作文、提示框是否滥用超过 4 个、或是否在 .md 原稿手写裸 <details> 标签破坏 Obsidian 内部 Markdown 渲染。
-6. **检查借鉴颗粒度（concrete_borrowing_chains）**：确保用通俗大白话写清「来自哪个先例 → 具体借它什么聪明做法 → 怎样用到用户核心场景需求里 → 哪部分还需要自己试一下」，不重复初稿已写清的内容。
-7. **你自身输出的审阅报告同样必须全程大白话（人话先行，证据跟后）**：用户会直接阅读你生成的核验报告。写总评、核查明细、价值判断复核与表格说理时，第一句话先用自然顺畅的日常大白话把结论和实际影响讲明白，后面再接具体的文档链接、参数或价格数字；禁止生造复合术语，也不要写成干巴巴一连串碎句的机器电报体。
+   - **同时严查术语规范与扫读版式可读性**：① 无论简版还是完整版，涉及技术机制时直接使用行业公认标准中文或英文专业术语（如 \`全文索引\`、\`混合检索\`、\`Hybrid Search\`、\`Rerank\`、\`RBAC\`、\`MCP\`、\`CLI\`、\`Token\`，直接裸用不拖括号翻译），路线名称、图节点、配置门槛与借鉴细节必须用通俗直白的现代汉语讲清，凡出现『多源扇出』『关系图谱外扩』『四态证据账本』等生造复合黑话或泛化职场黑话，指出并给出直白改写建议；② 核查版式是否清爽好扫读：开头是否有精炼结论框、自然段是否控制在 3～4 行内且有粗体结论领句（抓出两三百字不分段的分号长句墙）、3.1 表格是否单格塞入七八十字以上小作文、提示框是否滥用超过 4 个、或是否在 .md 原稿手写裸 <details> 标签破坏 Obsidian 内部 Markdown 渲染。
+6. **检查借鉴细节可执行度（concrete_borrowing_chains）**：确保用通俗直白的语言写清「来自哪个先例 → 具体借它什么聪明做法 → 怎样用到用户核心场景需求里 → 哪部分还需要自己试一下」，不重复初稿已写清的内容。
+7. **你自身输出的审阅报告同样必须术语准确规范、表达通俗直白（结论先行，证据跟后）**：用户会直接阅读你生成的核验报告。写总评、核查明细、价值判断复核与表格说理时，第一句话先直接把结论和实际业务影响讲明白，后面再接具体的文档链接、参数或价格数字；标准行业专业术语直接裸用（严禁拖括号做中英互译），禁止生造复合术语、禁止泛化职场黑话与连续破折号，也不要写成干巴巴一连串碎句的机器电报体。
 ${constraintsBlock}${evidenceBlock}
 <user_idea>
 ${ideaText}
@@ -3239,7 +3734,7 @@ function renderBlindSectionLines(blindData) {
   );
   if (blindData.paradigm_freshness_check) {
     out.push(
-      `- **预设做法时效与演进裁决**：\`${blindData.paradigm_freshness_check.named_method_status}\` —— ${blindData.paradigm_freshness_check.evolution_verdict}`
+      `- **预设做法时效与演进裁决**：\`${blindData.paradigm_freshness_check.named_method_status}\` · ${blindData.paradigm_freshness_check.evolution_verdict}`
     );
   }
   out.push(
@@ -3255,7 +3750,7 @@ function renderBlindSectionLines(blindData) {
         .map((p) => `${p.name} [${p.form_factor}] (${p.source_url} · ${p.observed_progress})`)
         .join("；");
       out.push(
-        `- **${r.mechanism_route}**（形态：${forms}）：${r.how_it_works} —— *代表先例*：${
+        `- **${r.mechanism_route}**（形态：${forms}）：${r.how_it_works} · *代表先例*：${
           examples || "暂无"
         }`
       );
@@ -3351,6 +3846,18 @@ function renderMarkdown(blindData, auditData, meta) {
     `- **额度省流与真实账单**：\`${meta.cleanRoomMode || "clean_room"}\` · 随卷证据包 \`${
       evStats.explicitFilesLoaded
     }\` 份文件 + \`${evStats.matchedCleanFetchSnapshots}\` 条原站正文快照${
+      (evStats.autoPrewarmedUrls || 0) > 0
+        ? `（其中自动预热 \`${evStats.autoPrewarmedUrls}\` 条）`
+        : ""
+    }${
+      (evStats.autoGitHubReposQueried || 0) > 0
+        ? ` + \`${evStats.autoGitHubReposQueried}\` 个 GitHub 仓库 API 核验`
+        : ""
+    }${
+      (evStats.verifiedLocalAssets || 0) > 0
+        ? ` + \`${evStats.verifiedLocalAssets}\` 张本地截图溯源`
+        : ""
+    }${
       (evStats.matchedCleanFetchDiagnostics || 0) > 0
         ? `（另含 \`${evStats.matchedCleanFetchDiagnostics}\` 条抓取诊断）`
         : ""
@@ -3365,7 +3872,7 @@ function renderMarkdown(blindData, auditData, meta) {
     `- **综述初稿**：\`${meta.surveyName}\``,
     `- **核验会话 Thread ID**：\`${meta.auditThreadId || "N/A"}\`（支持修订后 \`--resume\` 复核）`,
     "",
-    "> ⚠️ **主模型合流四道防火墙 & 最终回复影响披露铁律**：① **硬事实必改**：对权威文档证实的参数写反、企业版付费墙漏看、网传无据报价，回源确认后立即修正；② **主线剪枝防跑题**：凡 `placement_decision` 非『同核心场域关键漏检->可入前两章主线并附详情』的跨界案例，严禁并入前两章主线冲散重点；③ **极简守门防和稀泥**：绝不因外部平台有多种接口就拆成多套链路并存维护，只要 1 条极简主链路走得通就果断维持减法结论；④ **防爬受阻免死**：列在『审阅端爬虫受阻』的页面不代表事实有误，主模型已核实过的结论直接保留；⑤ **回复必晒影响与偏差（好坏都说）**：在给用户的最终回复中，必须对照文末第 8 节『审前主模型初稿基线』，明确说明 Codex 评审是否改变了初稿结果与调研方向——具体哪里不一样、好的正向纠偏是什么、坏的影响或潜在方向偏差（如偏工程化/变重/压低新兴轻工具/重心偏移）是什么，以及哪些带偏意见已被挡回。",
+    "> ⚠️ **主模型合流四道防火墙 & 最终回复影响披露铁律**：① **硬事实必改**：对权威文档证实的参数写反、企业版付费墙漏看、网传无据报价，回源确认后立即修正；② **主线剪枝防跑题**：凡 `placement_decision` 非『同核心场域关键漏检->可入前两章主线并附详情』的跨界案例，严禁并入前两章主线冲散重点；③ **极简守门防和稀泥**：绝不因外部平台有多种接口就拆成多套实现路径并存维护，只要 1 套极简主方案走得通就果断维持减法结论；④ **防爬受阻免死**：列在『审阅端爬虫受阻』的页面不代表事实有误，主模型已核实过的结论直接保留；⑤ **回复必晒影响与偏差（好坏都说）**：在给用户的最终回复中，必须对照文末第 8 节『审前主模型初稿快照』，明确说明 Codex 评审是否改变了初稿结果与调研方向：具体哪里不一样、好的正向纠偏是什么、坏的影响或潜在方向偏差（如偏工程化/变重/压低新兴轻工具/重心偏移）是什么，以及哪些带偏意见已被挡回。",
     "",
     "---",
     "",
@@ -3393,14 +3900,14 @@ function renderMarkdown(blindData, auditData, meta) {
   ];
 
   const vr = auditData.value_review;
-  lines.push("## 3. 「对当前需求的价值判断」专项复核（单一极简链路优先）", "");
+  lines.push("## 3. 「对当前需求的价值判断」专项复核（单一极简方案优先）", "");
   if (!vr) {
     lines.push(emptySectionNotice(covStatus, "价值判断偏差", "价值判断专项复核"), "");
   } else {
     lines.push(
       `- **复核完成状态**：\`${vr.verification_status}\` · **审阅判定**：\`${vr.verdict}\``,
       `- **同场域现成与组合方案双向核查**：${vr.existing_option_check}`,
-      `- **单一极简链路与维护成本把关**：${vr.simplicity_and_maintenance_check || "未提供"}`,
+      `- **单一极简方案与维护成本把关**：${vr.simplicity_and_maintenance_check || "未提供"}`,
       `- **自建增量价值与止损线评估**：${vr.marginal_build_value_note}`,
       `- **对报告「价值判断」的具体建议**：${vr.recommended_adjustment}`,
       ""
@@ -3463,7 +3970,7 @@ function renderMarkdown(blindData, auditData, meta) {
     lines.push("");
   }
 
-  lines.push("## 7. 补充的高颗粒度借鉴迁移链条", "");
+  lines.push("## 7. 补充的具体可迁移设计细节", "");
   if (auditData.concrete_borrowing_chains.length === 0) {
     lines.push(
       covStatus === "已完成核查"
@@ -3585,9 +4092,9 @@ function extractPreAuditDraftBaseline(surveyText) {
 function renderPreAuditBaselineLines(baseline) {
   if (!baseline) return [];
   const out = [
-    "## 8. 审前主模型初稿基线锚点（供最终回复如实说明 Codex 正负影响与潜在偏差）",
+    "## 8. 审前主模型初稿快照（供最终回复如实说明 Codex 正负影响与潜在偏差）",
     "",
-    `> 📌 以下摘要在调用 Codex 前直接提取自初稿（SHA-256 前缀 \`${baseline.sha256}\` · 原长 \`${baseline.charCount}\` 字符）。主模型在修订 \`*-full-research.md\` 并向用户输出聊天回复时，**必须对照本节初稿原本口径**，明确向用户说明：① Codex 是否实质改变了初稿结果或调研方向；② 具体哪里不同；③ **好坏两面都说透**（正向排雷/补漏 vs 坏的影响或潜在偏差风险，例如是否往偏开发工程方向拽、是否因公开文档少压低了轻巧新工具、是否分散了核心诉求重心，以及哪些带偏意见已被挡回）。`,
+    `> 📌 以下摘要在调用 Codex 前直接提取自初稿（SHA-256 前缀 \`${baseline.sha256}\` · 原长 \`${baseline.charCount}\` 字符）。主模型在修订 \`*-full-research.md\` 并向用户输出聊天回复时，**必须对照本节初稿原本方案与表述**，明确向用户说明：① Codex 是否实质改变了初稿结果或调研方向；② 具体哪里不同；③ **好坏两面都说透**（正向排雷/补漏 vs 坏的影响或潜在偏差风险，例如是否往偏开发工程方向拽、是否因公开文档少压低了轻巧新工具、是否分散了核心诉求重心，以及哪些带偏意见已被挡回）。`,
     "",
   ];
   if (Array.isArray(baseline.topConclusions) && baseline.topConclusions.length > 0) {
@@ -3671,6 +4178,7 @@ function parseArgs(argv) {
   const opts = {
     idea: null,
     constraints: null,
+    sceneHypothesis: null,
     survey: null,
     evidence: [],
     output: null,
@@ -3688,6 +4196,9 @@ function parseArgs(argv) {
     resume: null,
     printResolvedModel: false,
     checkEnv: false,
+    dryRunEvidence: false,
+    noAutoReset: false,
+    noAutoPrewarm: false,
     help: false,
   };
   for (let i = 2; i < argv.length; i++) {
@@ -3695,10 +4206,14 @@ function parseArgs(argv) {
     if (a === "-h" || a === "--help") opts.help = true;
     else if (a === "--print-resolved-model") opts.printResolvedModel = true;
     else if (a === "--check-env") opts.checkEnv = true;
+    else if (a === "--dry-run-evidence") opts.dryRunEvidence = true;
     else if (a === "--enable-subagents") opts.enableSubagents = true;
     else if (a === "--inherit-user-config") opts.inheritUserConfig = true;
+    else if (a === "--no-auto-reset") opts.noAutoReset = true;
+    else if (a === "--no-auto-prewarm") opts.noAutoPrewarm = true;
     else if (a === "--idea") opts.idea = argv[++i];
     else if (a === "--constraints") opts.constraints = argv[++i];
+    else if (a === "--scene-hypothesis") opts.sceneHypothesis = argv[++i];
     else if (a === "--survey") opts.survey = argv[++i];
     else if (a === "--evidence") opts.evidence.push(argv[++i]);
     else if (a === "--output") opts.output = argv[++i];
@@ -3726,17 +4241,21 @@ function printHelp() {
 
 Options:
   --idea <text_or_file>             User's original inspiration/requirement text or file path (required)
-  --constraints <text_or_file>      Optional explicit scene boundary & simplicity/architecture redlines
+  --constraints <text_or_file>      Optional user-stated hard redlines (or labeled 【用户原话硬约束】+【主模型暂定场域假设】)
+  --scene-hypothesis <text_or_file> Optional primary-model tentative arena/exclusion hypothesis (challengeable by blind scout)
   --survey <path>                   Path to the draft Landscape Survey Markdown file (required)
   --evidence <file_or_dir>          Repeatable: attach gh_scout JSON or primary notes (also auto-harvests clean_fetch cache)
   --output <path>                   Path to write the Markdown audit report (required)
   --json-output <path>              Optional path for structured JSON output (defaults to <output>.json)
   --mode <mode>                     two-step (default: Step 1 blind scout + Step 2 cross-audit) | audit-only
   --model <name>                    Model override (default: auto-detect latest Astra -> currently ${autoInfo.model})
-  --reasoning-effort <level>        low | medium | high | xhigh | max | ultra (default: ${autoInfo.maxReasoningEffort} — true highest single-agent depth)
+  --reasoning-effort <level>        low | medium | high | xhigh | max | ultra | persistent (default: ${autoInfo.maxReasoningEffort})
   --enable-subagents                Opt-in to multi-agent swarm delegation (default: off via [agents].enabled=false to prevent 4-8x quota burn)
   --web-search <mode>               disabled | cached | live (default: live)
   --service-tier <tier>             standard (default: avoids 2x priority burn) | flex | priority
+  --no-auto-prewarm                 Skip automatic clean_fetch pre-warming for missing cited public URLs
+  --no-auto-reset                   Skip automatic 5h/weekly quota wait-or-guard check before steps
+  --dry-run-evidence                Build local evidence bundle (snapshots + GitHub API + asset check + quota check) for --survey and exit
   --inherit-user-config             Load full ~/.codex/config.toml plugins/MCPs instead of clean-room CODEX_HOME
   --startup-timeout-ms <ms>         Max wait for initial Codex session handshake per step (default: 90000 = 90s)
   --idle-timeout-ms <ms>            Sliding inactivity timeout reset on every streamed event (default: 1200000 = 20m)
@@ -3867,6 +4386,60 @@ async function main() {
     return;
   }
 
+  if (opts.dryRunEvidence) {
+    if (!opts.survey) {
+      console.error("Error: --dry-run-evidence requires --survey <path>");
+      process.exit(2);
+    }
+    const drySurveyPath = path.resolve(opts.survey);
+    if (!fs.existsSync(drySurveyPath)) {
+      console.error(`Error: Survey file not found: ${drySurveyPath}`);
+      process.exit(2);
+    }
+    const drySurveyText = fs.readFileSync(drySurveyPath, "utf8");
+    const dryBaseline = extractPreAuditDraftBaseline(drySurveyText);
+    const { bundleText: dryBundleText, stats: dryStats } = buildEvidenceBundle({
+      surveyText: drySurveyText,
+      surveyDir: path.dirname(drySurveyPath),
+      explicitEvidencePaths: opts.evidence,
+      autoPrewarm: !opts.noAutoPrewarm && opts.webSearch !== "disabled",
+    });
+    const { Codex: DryCodex } = await loadCodexSdk();
+    const dryBin = resolveCodexBinaryPath(DryCodex);
+    const readRes = await callCodexAppServerMethod({
+      codexBin: dryBin,
+      baseCodexHome: getBaseCodexHome(),
+      reuseCleanHome: false,
+      method: "account/rateLimits/read",
+      params: {},
+    });
+    const quotaSnap = readRes.ok && readRes.result ? parseWeeklyQuotaSnapshot(readRes.result) : null;
+    const quotaDec = evaluateWeeklyQuotaDecision(quotaSnap, { allowAutoReset: !opts.noAutoReset });
+    console.log(
+      JSON.stringify(
+        {
+          survey: drySurveyPath,
+          codexBinary: dryBin,
+          evidenceStats: dryStats,
+          quotaProbeOk: readRes.ok,
+          quotaSnapshot: quotaSnap,
+          quotaDecision: quotaDec,
+          preAuditDraftBaseline: {
+            sha256: dryBaseline.sha256,
+            charCount: dryBaseline.charCount,
+            topConclusionsCount: dryBaseline.topConclusions.length,
+            routeHeadingsCount: dryBaseline.routeHeadings.length,
+            candidateRowsCount: dryBaseline.candidateRows.length,
+          },
+          bundlePreview: dryBundleText.slice(0, 1800),
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+
   if (!opts.idea || !opts.survey || !opts.output) {
     printHelp();
     process.exit(2);
@@ -3886,7 +4459,12 @@ async function main() {
       ? fs.readFileSync(path.resolve(opts.constraints), "utf8")
       : opts.constraints
     : "";
-  let constraintsSource = opts.constraints ? "cli_explicit" : "none";
+  let sceneHypothesisText = opts.sceneHypothesis
+    ? fs.existsSync(opts.sceneHypothesis)
+      ? fs.readFileSync(path.resolve(opts.sceneHypothesis), "utf8")
+      : opts.sceneHypothesis
+    : "";
+  let constraintsSource = opts.constraints || opts.sceneHypothesis ? "cli_explicit" : "none";
   const surveyText = fs.readFileSync(surveyPath, "utf8");
 
   const outputPath = path.resolve(opts.output);
@@ -3918,6 +4496,9 @@ async function main() {
           constraintsText = prevObj.meta.constraints;
           constraintsSource = "recovered_from_prior_json";
         }
+        if (!sceneHypothesisText && prevObj?.meta?.sceneHypothesis) {
+          sceneHypothesisText = prevObj.meta.sceneHypothesis;
+        }
         if (Array.isArray(prevObj?.prior_audits)) {
           priorHistory = [...prevObj.prior_audits];
         }
@@ -3936,11 +4517,14 @@ async function main() {
 
   const { bundleText: evidenceBundleText, stats: evidenceStats } = buildEvidenceBundle({
     surveyText,
+    surveyDir: path.dirname(surveyPath),
     explicitEvidencePaths: opts.evidence,
+    autoPrewarm: !opts.noAutoPrewarm && opts.webSearch !== "disabled",
   });
 
   const { Codex } = await loadCodexSdk();
   const sdkCodexBin = resolveCodexBinaryPath(Codex);
+  const quotaTracker = { consumedCount: 0, events: [], lastSnapshot: null };
 
   const cleanRoom = createCleanRoomCodexEnv({
     codexBin: sdkCodexBin,
@@ -3950,6 +4534,7 @@ async function main() {
     lightweightSubagentModel: resolvedAstra.lightweightSubagentModel,
     inheritUserConfig: opts.inheritUserConfig,
   });
+  let blindCleanRoom = null;
 
   let usedEffort = effectiveReasoning;
   let activeAuditThreadId = opts.resume || null;
@@ -3972,6 +4557,23 @@ async function main() {
     if (!opts.enableSubagents && cleanRoom.configRejectedError) {
       throw new Error(
         `[CONFIG_GUARD_FAILED] 当前 Codex CLI (${cleanRoom.codexVersion}) 拒绝了禁用子代理配置，为防后台裂变烧穿额度已中止运行：${cleanRoom.configRejectedError}`
+      );
+    }
+
+    const preflightQuota = await ensureCodexWeeklyQuotaReady({
+      codexBin: sdkCodexBin,
+      baseCodexHome: cleanRoom.baseCodexHome,
+      cleanCodexHome: cleanRoom.cleanCodexHome,
+      reuseCleanHome: !opts.inheritUserConfig,
+      allowAutoReset: !opts.noAutoReset,
+      quotaTracker,
+      phaseLabel: "preflight",
+    });
+    if (!preflightQuota.allowRun) {
+      throw new QuotaPolicySkipError(
+        preflightQuota.reason || "Codex 配额保护策略跳过本次执行",
+        preflightQuota.status,
+        preflightQuota.snapshot
       );
     }
 
@@ -3998,13 +4600,43 @@ async function main() {
     if (effectiveMode === "two-step") {
       currentStage = "step1_blind_scout_service";
       t1StartedMs = Date.now();
+      blindCleanRoom = createCleanRoomCodexEnv({
+        codexBin: sdkCodexBin,
+        serviceTier: opts.serviceTier,
+        enableSubagents: opts.enableSubagents,
+        disableShellTool: true,
+        lightweightSubagentModel: resolvedAstra.lightweightSubagentModel,
+        inheritUserConfig: opts.inheritUserConfig,
+        linkSessionHistory: false,
+      });
+      if (!opts.enableSubagents && blindCleanRoom.configRejectedError) {
+        throw new Error(
+          `[CONFIG_GUARD_FAILED] Step 1 盲搜净室配置被当前 Codex CLI (${blindCleanRoom.codexVersion}) 拒绝：${blindCleanRoom.configRejectedError}`
+        );
+      }
+      const blindInitOpts = {
+        ...(blindCleanRoom.env ? { env: blindCleanRoom.env } : {}),
+        ...(sdkCodexBin && sdkCodexBin !== "codex" && fs.existsSync(sdkCodexBin)
+          ? { codexPathOverride: sdkCodexBin }
+          : {}),
+      };
+      const blindCodex = new Codex(
+        Object.keys(blindInitOpts).length > 0 ? blindInitOpts : undefined
+      );
+      installSafeJsonlStreamGuard(blindCodex, "idea-blind-jsonl");
+
       const blindTempDir = fs.mkdtempSync(path.join(os.tmpdir(), "idea-blind-scout-"));
       try {
         const blindRes = await runTurnWithEffortFallback(
-          codex,
+          blindCodex,
           { ...baseThreadOptions, workingDirectory: blindTempDir },
           null,
-          buildBlindScoutPrompt(ideaText, constraintsText, opts.enableSubagents),
+          buildBlindScoutPrompt(
+            ideaText,
+            constraintsText,
+            opts.enableSubagents,
+            sceneHypothesisText
+          ),
           BLIND_SCOUT_SCHEMA,
           watchdog,
           "step1-scout",
@@ -4015,7 +4647,11 @@ async function main() {
         step1Telemetry = blindRes.turn.telemetry;
         step1Usage = blindRes.turn.usage || null;
         blindThreadId = blindRes.thread.id;
-        step1Ledger = inspectStepRolloutLedger(ledgerHomes, blindThreadId, t1StartedMs);
+        step1Ledger = inspectStepRolloutLedger(
+          [blindCleanRoom.cleanCodexHome],
+          blindThreadId,
+          t1StartedMs
+        );
         currentStage = "step1_parse";
         if (!blindRes.turn.finalResponse || !blindRes.turn.finalResponse.trim()) {
           throw new Error("Step 1 盲搜回合完成但返回内容为空");
@@ -4024,11 +4660,48 @@ async function main() {
         usedEffort = blindRes.usedEffort;
         if (!opts.enableSubagents && (step1Ledger?.subagentCount ?? 0) > 0) {
           throw new Error(
-            `[SUBAGENT_LEAK_ABORT] Step 1 检测到 ${step1Ledger.subagentCount} 个意外子会话（configProfile=${cleanRoom.configProfile}），为防止烧穿额度已保留 Step 1 结果并中止 Step 2`
+            `[SUBAGENT_LEAK_ABORT] Step 1 检测到 ${step1Ledger.subagentCount} 个意外子会话（configProfile=${blindCleanRoom.configProfile}），为防止烧穿额度已保留 Step 1 结果并中止 Step 2`
           );
         }
       } finally {
         fs.rmSync(blindTempDir, { recursive: true, force: true });
+      }
+
+      // Check post-Step-1 quota headroom before starting Step 2 so we never crash mid-Step-2
+      // when a 5h Plus window is already near 100% (preserving Step 1 blind-scout results cleanly).
+      const midQuota = await ensureCodexWeeklyQuotaReady({
+        codexBin: sdkCodexBin,
+        baseCodexHome: cleanRoom.baseCodexHome,
+        cleanCodexHome: cleanRoom.cleanCodexHome,
+        reuseCleanHome: !opts.inheritUserConfig,
+        allowAutoReset: !opts.noAutoReset,
+        quotaTracker,
+        phaseLabel: "pre_step2",
+      });
+      if (!midQuota.allowRun) {
+        throw new QuotaPolicySkipError(
+          `Step 1 盲搜已完成并保留，Step 2 因配额保护暂停：${midQuota.reason}`,
+          midQuota.status,
+          midQuota.snapshot
+        );
+      }
+      if (
+        step1Ledger &&
+        typeof step1Ledger.primaryStartPct === "number" &&
+        typeof step1Ledger.primaryEndPct === "number"
+      ) {
+        const s1Delta = Math.max(0, step1Ledger.primaryEndPct - step1Ledger.primaryStartPct);
+        const s2SnapPct = midQuota.snapshot?.shortWin?.usedPercent ?? step1Ledger.primaryEndPct;
+        const remaining5h = 100 - s2SnapPct;
+        if (s1Delta >= 8 && remaining5h < Math.max(8, Math.round(s1Delta * 0.85))) {
+          throw new QuotaPolicySkipError(
+            `Step 1 盲搜已完成（消耗 5 小时窗口约 ${s1Delta}%），当前 5 小时窗口已用 ${s2SnapPct}%、仅剩 ${remaining5h}%，不足以完整跑完 Step 2，已保留 Step 1 结果提前收尾（距窗口恢复约 ${
+              midQuota.snapshot?.shortRemainingHuman || "数小时"
+            }）。`,
+            "skip_step2_insufficient_5h_headroom",
+            midQuota.snapshot
+          );
+        }
       }
     }
 
@@ -4052,7 +4725,8 @@ async function main() {
           surveyText,
           Boolean(opts.resume),
           evidenceBundleText,
-          opts.enableSubagents
+          opts.enableSubagents,
+          sceneHypothesisText
         ),
         CROSS_AUDIT_SCHEMA,
         watchdog,
@@ -4093,8 +4767,10 @@ async function main() {
       surveyName: path.basename(surveyPath),
       preAuditDraftBaseline,
       constraints: constraintsText || null,
+      sceneHypothesis: sceneHypothesisText || null,
       constraintsSource,
       cleanRoomMode: cleanRoom.modeNote,
+      blindCleanRoomMode: blindCleanRoom ? blindCleanRoom.modeNote : null,
       codexBinary: sdkCodexBin,
       agentsGuardState: cleanRoom.agentsGuardState,
       evidenceStats,
@@ -4153,7 +4829,10 @@ async function main() {
       blindThreadId = partialTelemetry.threadId;
     }
     if (!step1Ledger && blindThreadId && t1StartedMs > 0) {
-      step1Ledger = inspectStepRolloutLedger(ledgerHomes, blindThreadId, t1StartedMs);
+      const step1Homes = blindCleanRoom
+        ? [blindCleanRoom.cleanCodexHome, ...ledgerHomes]
+        : ledgerHomes;
+      step1Ledger = inspectStepRolloutLedger(step1Homes, blindThreadId, t1StartedMs);
     }
     if (!step2Ledger && activeAuditThreadId && t2StartedMs > 0) {
       step2Ledger = inspectStepRolloutLedger(ledgerHomes, activeAuditThreadId, t2StartedMs);
@@ -4176,12 +4855,14 @@ async function main() {
       cleanRoomMode: cleanRoom.modeNote,
       codexBinary: sdkCodexBin,
       agentsGuardState: cleanRoom.agentsGuardState,
+      evidenceStats,
       watchdog,
       timestamp: new Date().toISOString(),
       mode: effectiveMode,
       surveyName: path.basename(surveyPath),
       preAuditDraftBaseline,
       constraints: constraintsText || null,
+      sceneHypothesis: sceneHypothesisText || null,
       constraintsSource,
       resumedFromThreadId: opts.resume || null,
       auditThreadId: activeAuditThreadId,
@@ -4211,6 +4892,9 @@ async function main() {
     );
     console.log(`Degraded fallback notice saved to: ${outputPath}`);
   } finally {
+    if (blindCleanRoom) {
+      blindCleanRoom.cleanup();
+    }
     cleanRoom.cleanup();
   }
 }

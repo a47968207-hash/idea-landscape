@@ -62,7 +62,7 @@ Standard LLM chat and generic Deep Research regularly fall into **6 product-rese
 
 ## ⚙️ Recommended Models & Optional `anysearch` Accelerator
 
-- **Primary Model (Orchestrator)**: Works best with strong intent-reasoning models—recommended **`Gemini Carbon`** (author's daily setup in Antigravity) or **`Claude Opus` / `Claude Fable`** (in Claude Code / Cursor). OpenAI models tend to over-index on custom code over ready-made product features when used as the primary author, and are best reserved for the **optional Stage-2 fact/paywall auditor** (`GPT-6.2-Astra` via `@openai/codex-sdk`).
+- **Primary Model (Orchestrator)**: Works best with strong intent-reasoning models, recommended **`Gemini Carbon`** (author's daily setup in Antigravity) or **`Claude Opus` / `Claude Fable`** (in Claude Code / Cursor). OpenAI models tend to over-index on custom code over ready-made product features when used as the primary author, and are best reserved for the **optional Stage-2 fact/paywall auditor** (`GPT-6.3-Astra` / `GPT-6.2-Astra` via `@openai/codex-sdk`).
 - **Optional Companion ([`anysearch-ai/anysearch-skill`](https://github.com/anysearch-ai/anysearch-skill))**: Drop into your sibling `skills/` directory (`npx skills add anysearch-ai/anysearch-skill`) for zero-config parallel `batch_search` and direct Reddit/X/Zhihu/WeChat thread retrieval (`python3 scripts/doctor.py` checks readiness).
 
 ---
@@ -77,7 +77,7 @@ flowchart LR
     B --> E["📑 Paired Reports & Deterministic HTML<br/>pm-brief.md + full-research.md → render_html_report.py"]
 ```
 
-- **Zero Telemetry & SSRF-Hardened Web Reader**: Core scripts (`clean_fetch.py`, `gh_scout.py`, `fetch_demo_assets.py`, `render_html_report.py`, `doctor.py`) use only Python 3.8+ stdlib, strip 50K-char nav menus for clean reading, block private/loopback IPs, and store offline continuation snapshots locally with `0700` permissions.
+- **Zero Telemetry, SSR-Aware & Anti-403 Prewarmed Reader**: Core scripts (`clean_fetch.py`, `gh_scout.py`, `fetch_demo_assets.py`, `render_html_report.py`, `doctor.py`) use only Python 3.8+ stdlib, strip 50K-char nav menus and extract SSR JSON payloads (`__NEXT_DATA__` / JSON-LD), block private/loopback IPs, store 72h offline continuation snapshots locally with `0700` permissions, and auto-enrich Stage-2 audits with prewarmed public snapshots, batched `gh api` GraphQL metadata, and verified screenshot provenance.
 
 ## License
 
