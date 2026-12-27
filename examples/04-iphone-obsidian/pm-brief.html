@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>iPhone 录音怎样自动变成 Obsidian 笔记</title>
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --surface-muted: #f3f2ee;
+      --text: #1c1e21;
+      --text-secondary: #575b62;
+      --border: #e3e1dc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f0ec;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    html[data-theme="dark"] {
+      --bg: #121417;
+      --surface: #191c20;
+      --surface-muted: #21252b;
+      --text: #e6e8eb;
+      --text-secondary: #9ca3af;
+      --border: #2d323a;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --code-bg: #23272e;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                   "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.82;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .edition-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .edition-tabs a, .edition-tabs span {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .edition-tabs span.current {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+      font-weight: 600;
+    }
+    .edition-tabs a:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface) 60%, transparent);
+    }
+    .fidelity-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .topbar button, .drawer-actions button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .topbar button:hover, .drawer-actions button:hover {
+      border-color: var(--accent);
+      background: var(--surface-muted);
+    }
+    .page-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 88px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 48px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .page-shell {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .toc-sidebar {
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+    .toc-sidebar {
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      padding-right: 8px;
+      font-size: 13.5px;
+      border-right: 1px solid var(--border);
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .toc-list li {
+      margin: 3px 0;
+    }
+    .toc-list li.toc-h3 {
+      padding-left: 14px;
+      font-size: 12.8px;
+    }
+    .toc-list a {
+      display: block;
+      padding: 4px 8px;
+      border-radius: 5px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      line-height: 1.45;
+      transition: color 0.15s, background 0.15s;
+    }
+    .toc-list a:hover {
+      color: var(--text);
+      background: var(--surface-muted);
+    }
+    .toc-list a.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+    main.article-body {
+      max-width: 780px;
+      width: 100%;
+    }
+    main.article-body > h1:first-child {
+      font-size: 28px;
+      line-height: 1.35;
+      margin: 0 0 20px;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.4;
+      margin: 42px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 74px;
+    }
+    h3 {
+      font-size: 17.5px;
+      line-height: 1.45;
+      margin: 26px 0 10px;
+      scroll-margin-top: 74px;
+    }
+    h4 {
+      font-size: 15.5px;
+      margin: 20px 0 8px;
+    }
+    p {
+      margin: 0 0 16px;
+    }
+    ul, ol {
+      margin: 0 0 18px;
+      padding-left: 22px;
+    }
+    li {
+      margin: 6px 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    a.ext-link::after {
+      content: " ↗";
+      font-size: 0.82em;
+      opacity: 0.78;
+      text-decoration: none;
+      display: inline-block;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 16px 0 22px;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+    }
+    blockquote, .note, .tip, .important, .warning, .caution {
+      margin: 18px 0 24px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      box-shadow: var(--shadow);
+    }
+    blockquote p:last-child, .note p:last-child, .tip p:last-child,
+    .important p:last-child, .warning p:last-child {
+      margin-bottom: 0;
+    }
+    .note .title, .tip .title, .important .title, .warning .title, .caution .title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 34px 0;
+    }
+    figure.landscape-diagram {
+      margin: 22px 0 26px;
+      padding: 20px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      text-align: center;
+    }
+    main.article-body figure:not(.landscape-diagram) {
+      margin: 16px 0 24px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    main.article-body figure:not(.landscape-diagram) figcaption {
+      margin-top: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+    main.article-body img {
+      max-width: 100%;
+      max-height: 460px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      display: block;
+      margin: 14px auto 8px;
+      cursor: zoom-in;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    main.article-body img:hover {
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.10);
+    }
+    main.article-body figure:not(.landscape-diagram) img {
+      margin: 0 auto;
+      border: none;
+      box-shadow: none;
+    }
+    main.article-body p > em:only-child {
+      display: block;
+      text-align: center;
+      font-style: normal;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      margin-top: -6px;
+      margin-bottom: 18px;
+    }
+    .img-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 18, 22, 0.86);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      cursor: zoom-out;
+    }
+    .img-lightbox.open {
+      display: flex;
+    }
+    .img-lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      background: #fff;
+    }
+    .table-wrap {
+      margin: 18px 0 26px;
+      overflow-x: auto;
+      max-height: 76vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border);
+    }
+    td:first-child {
+      min-width: 136px;
+      font-weight: 500;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface-muted);
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: inset 0 -1px 0 var(--border);
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .pill-direct { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .pill-combo { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .pill-custom { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+    .pill-ref { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+    .pill-warn { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+    .pill-stop { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    tbody tr:nth-child(even) td {
+      background: rgba(15, 23, 42, 0.018);
+    }
+    tbody tr:hover td {
+      background: rgba(29, 78, 216, 0.035);
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    aside.callout-card {
+      margin: 18px 0 22px;
+      padding: 14px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    aside.callout-card .callout-badge {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin-bottom: 6px;
+    }
+    aside.callout-card .callout-body p:last-child,
+    aside.callout-card .callout-body ul:last-child,
+    aside.callout-card .callout-body ol:last-child {
+      margin-bottom: 0;
+    }
+    aside.callout-important {
+      border-left-color: #4f46e5;
+      background: linear-gradient(to right, rgba(79, 70, 229, 0.055), var(--surface) 45%);
+    }
+    aside.callout-important .callout-badge { color: #4338ca; }
+    aside.callout-tip {
+      border-left-color: #059669;
+      background: linear-gradient(to right, rgba(5, 150, 105, 0.055), var(--surface) 45%);
+    }
+    aside.callout-tip .callout-badge { color: #047857; }
+    aside.callout-warning {
+      border-left-color: #d97706;
+      background: linear-gradient(to right, rgba(217, 119, 6, 0.06), var(--surface) 45%);
+    }
+    aside.callout-warning .callout-badge { color: #b45309; }
+    aside.callout-caution {
+      border-left-color: #dc2626;
+      background: linear-gradient(to right, rgba(220, 38, 38, 0.055), var(--surface) 45%);
+    }
+    aside.callout-caution .callout-badge { color: #b91c1c; }
+    aside.callout-note {
+      border-left-color: #2563eb;
+      background: linear-gradient(to right, rgba(37, 99, 235, 0.05), var(--surface) 45%);
+    }
+    aside.callout-note .callout-badge { color: #1d4ed8; }
+    .drawer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin: 12px 0 16px;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .drawer-actions {
+      display: flex;
+      gap: 8px;
+    }
+    details.evidence-drawer, main.article-body details {
+      margin: 12px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 74px;
+    }
+    details > summary {
+      padding: 12px 16px;
+      font-weight: 600;
+      font-size: 15.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::after {
+      content: "展开详情 +";
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    details[open] > summary::after {
+      content: "收起 −";
+      color: var(--text-secondary);
+    }
+    .drawer-body {
+      padding: 14px 18px 6px;
+    }
+    @media print {
+      .topbar, .toc-sidebar, .drawer-toolbar { display: none; }
+      .page-shell { display: block; padding: 0; }
+      details { open: true; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-meta">
+<nav class="edition-tabs" aria-label="版本切换"><span class="current">📖 产品经理速读版</span><a href="full-research.html">🔬 查看完整研究版 →</a></nav>
+      <span class="fidelity-badge">HTML 阅读版</span>
+      <span>原文 <code>pm-brief.md</code></span>
+    </div>
+    <div class="topbar-right">
+      <span>2026-12-27 11:43</span>
+      <button type="button" onclick="toggleTheme()" id="theme-btn">切换深色阅读</button>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <aside class="toc-sidebar" aria-label="目录导航">
+      <div class="toc-title">本页目录</div>
+      <ul class="toc-list" id="toc-list">
+        <li class="toc-h2"><a href="#1-目前有哪些做法">1. 目前有哪些做法</a></li>
+        <li class="toc-h2"><a href="#2-现成方案能做什么">2. 现成方案能做什么</a></li>
+        <li class="toc-h2"><a href="#3-仍有什么限制">3. 仍有什么限制</a></li>
+        <li class="toc-h2"><a href="#4-怎样试用和继续追问">4. 怎样试用和继续追问</a></li>
+      </ul>
+    </aside>
+
+    <main class="article-body" id="article-root">
+      <h1 id="iphone-录音怎样自动变成-obsidian-笔记">iPhone 录音怎样自动变成 Obsidian 笔记</h1>
+<p><a href="full-research.html">阅读完整研究</a> · <a href="review.html">独立复核记录</a> · 2026 年 12 月 27 日</p>
+<aside class="callout-card callout-important"><div class="callout-badge">📌 核心结论 / 重点提示</div><div class="callout-body"><ul>
+<li><strong>准备录一条新想法</strong>，先试 Obsidian 自带的语音记录。说完确认保存即可。想回听时，先打开「保存音频文件」。</li>
+<li><strong>只有几条旧录音</strong>，从苹果语音备忘录复制听写文本，用快捷指令追加到日记。每条仍要手动选择。</li>
+<li><strong>想让每条录音自动生成文件</strong>，能换录音应用就试 v2md 的付费自动导出。要继续用苹果语音备忘录，可用 Mac 定时处理。</li>
+</ul></div></aside>
+<h2 id="1-目前有哪些做法">1. 目前有哪些做法</h2>
+<p><strong>先看录音从哪里来。</strong> Obsidian 能把刚说的话写进笔记。已经存在苹果语音备忘录里的文件，则要先复制文本、分享录音，或同步到电脑处理。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>录音习惯</th>
+<th>先试哪种方法</th>
+<th>还要做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>直接记新想法</td>
+<td>Obsidian 语音记录</td>
+<td>录完确认保存</td>
+</tr>
+<tr>
+<td>偶尔整理旧录音</td>
+<td>Apple 听写与快捷指令</td>
+<td>逐条复制文本</td>
+</tr>
+<tr>
+<td>手机自动导出</td>
+<td>v2md</td>
+<td>付费并选好目标目录</td>
+</tr>
+<tr>
+<td>每天用语音备忘录</td>
+<td>voice-memory</td>
+<td>配置 Mac 定时任务</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="2-现成方案能做什么">2. 现成方案能做什么</h2>
+<p><strong>只用 iPhone，先花一分钟录一句话。</strong> 在 <a href="https://obsidian.md/zh/help/quick-capture" target="_blank" rel="noopener noreferrer" class="ext-link">Obsidian 快速记录</a>里选保存位置和中文，开始录音。说一句「周五改乘高铁，因为机场离会场太远」，点对勾，再搜「机场」。<a href="https://github.com/obsidianmd/obsidian-help/blob/master/en/Attachments/ios-voice-capture.png" target="_blank" rel="noopener noreferrer" class="ext-link">查看官方操作画面</a>。</p>
+<p><strong>旧录音已有文字，可以少做几步。</strong> 在<a href="https://support.apple.com/zh-cn/guide/iphone/iph00953a982/ios" target="_blank" rel="noopener noreferrer" class="ext-link">语音备忘录</a>复制听写文本。新建快捷指令，先获取剪贴板，再用 <a href="https://obsidian.md/zh/help/ios" target="_blank" rel="noopener noreferrer" class="ext-link">Obsidian 的「速记到日记」</a>追加文字。补录以前的内容时，写清原录音日期。</p>
+<p><strong>想在手机上自动导出文件，先验证目录权限。</strong> 用 <a href="https://apps.apple.com/cn/app/v2md-%E5%BD%95%E9%9F%B3%E8%BD%AC%E6%96%87%E5%AD%97%E7%AC%94%E8%AE%B0/id6744820344" target="_blank" rel="noopener noreferrer" class="ext-link">v2md</a> 免费转写并手动导出一次。确认目标仓库能看到这份 Markdown 后，再决定是否付费开启自动导出。</p>
+<p><strong>保留原有录音习惯，试一次 Mac 本地处理。</strong> <a href="https://github.com/a47968207-hash/voice-memory" target="_blank" rel="noopener noreferrer" class="ext-link">voice-memory</a> 可以读取同步到 Mac 的语音备忘录，按天生成笔记。下图是用 17.7 秒合成普通话实测的结果。程序截取了 6 秒原音，第二次同步后保留了批注。</p>
+<p><img src="./assets/voice-memory.gif" alt="Mac 本地转写，按时间回听并保留批注" /></p>
+<h2 id="3-仍有什么限制">3. 仍有什么限制</h2>
+<aside class="callout-card callout-warning"><div class="callout-badge">⚠️ 录下文字和保留原音是两个设置。</div><div class="callout-body"><p>Obsidian <a href="https://obsidian.md/changelog/2026-11-12-mobile-v1.15.1/" target="_blank" rel="noopener noreferrer" class="ext-link">1.15.1</a> 起默认关闭音频保存。iOS 快速记录要求 iOS 26 或更新版本。想使用锁屏小组件直接录音，建议更新到 <a href="https://obsidian.md/changelog/2026-12-22-mobile-v1.16.2/" target="_blank" rel="noopener noreferrer" class="ext-link">1.16</a> 或更新版本。</p></div></aside>
+<p><strong>控制录音去向时，分别检查转写和同步。</strong> 在 Mac 本地转写时，iPhone 到 Mac 的传输仍可能使用 iCloud。若不允许云端传输，可用有线方式导出副本，在本地目录中处理。</p>
+<h2 id="4-怎样试用和继续追问">4. 怎样试用和继续追问</h2>
+<p><strong>只需要文字时，隔天能搜到原因就够了。</strong> 要回听，再检查保存的音频能否播放。要批量导入，先拿三条非敏感录音测试，在其中一条上补一句自己的想法，再次运行，检查批注和重复文件。</p>
+<aside class="callout-card callout-tip"><div class="callout-badge">💡 实操建议 / 最小试金石</div><div class="callout-body"><p>可以接着问「我已有 200 条中文语音备忘录，怎样只选三条在 Mac 上试用？」或「我只有 iPhone，能否每天把多段录音追加到同一篇日记？」</p></div></aside>
+<p>这次沿用<a href="https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-pm-brief.md" target="_blank" rel="noopener noreferrer" class="ext-link">前一份设备调研</a>提出的回听需求，补查了软件和导入方式。<a href="full-research.html">完整研究</a>还比较了 Windows、社区插件和订阅服务。voice-memory 与本调研工具由同一作者维护。</p>
+
+    </main>
+  </div>
+
+  <div class="img-lightbox" id="img-lightbox" onclick="closeLightbox()" role="dialog" aria-label="放大查看演示截图">
+    <img id="img-lightbox-target" src="" alt="" />
+  </div>
+
+  <script>
+    function closeLightbox() {
+      const box = document.getElementById('img-lightbox');
+      box.classList.remove('open');
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
+    window.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('main.article-body img').forEach((img) => {
+        img.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const target = document.getElementById('img-lightbox-target');
+          target.src = img.currentSrc || img.src;
+          target.alt = img.alt || '';
+          document.getElementById('img-lightbox').classList.add('open');
+        });
+      });
+    });
+    function toggleAllDrawers(openState) {
+      document.querySelectorAll('main.article-body details').forEach((el) => {
+        el.open = openState;
+      });
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      document.getElementById('theme-btn').textContent =
+        next === 'dark' ? '切换浅色阅读' : '切换深色阅读';
+      if (window.__rerenderMermaid) window.__rerenderMermaid(next);
+    }
+
+    function expandHashTarget() {
+      if (!window.location.hash) return;
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = document.getElementById(id);
+      if (!target) return;
+      if (target.tagName.toLowerCase() === 'details') target.open = true;
+      const parentDetails = target.closest('details');
+      if (parentDetails) parentDetails.open = true;
+    }
+    window.addEventListener('DOMContentLoaded', expandHashTarget);
+    window.addEventListener('hashchange', expandHashTarget);
+
+    document.querySelectorAll('#toc-list a').forEach((link) => {
+      link.addEventListener('click', () => {
+        const id = decodeURIComponent(link.getAttribute('href').slice(1));
+        const target = document.getElementById(id);
+        if (!target) return;
+        if (target.tagName.toLowerCase() === 'details') target.open = true;
+        const parentDetails = target.closest('details');
+        if (parentDetails) parentDetails.open = true;
+      });
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-list a'));
+    const observed = tocLinks
+      .map((a) => document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))))
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && observed.length > 0) {
+      const spy = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.id;
+              tocLinks.forEach((a) => {
+                a.classList.toggle('active', decodeURIComponent(a.getAttribute('href').slice(1)) === id);
+              });
+            }
+          });
+        },
+        { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
+      );
+      observed.forEach((el) => spy.observe(el));
+    }
+  </script>
+
+  <script type="module">
+    const diagrams = Array.from(document.querySelectorAll('.mermaid'));
+    diagrams.forEach((el) => el.setAttribute('data-raw', el.textContent));
+
+    if (diagrams.length > 0) {
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+        const mermaid = mod.default;
+        const renderAll = async (themeMode) => {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: themeMode === 'dark' ? 'dark' : 'neutral',
+            securityLevel: 'strict',
+            flowchart: { htmlLabels: true, curve: 'basis' },
+          });
+          for (const el of diagrams) {
+            el.removeAttribute('data-processed');
+            el.textContent = el.getAttribute('data-raw');
+          }
+          await mermaid.run({ nodes: diagrams });
+        };
+        window.__rerenderMermaid = renderAll;
+        await renderAll(document.documentElement.getAttribute('data-theme'));
+      } catch (err) {
+        diagrams.forEach((el) => {
+          el.style.textAlign = 'left';
+          el.style.whiteSpace = 'pre';
+          el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+          el.style.fontSize = '13px';
+        });
+      }
+    }
+  </script>
+</body>
+</html>

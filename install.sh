@@ -5,6 +5,10 @@
 set -euo pipefail
 
 SKILL_NAME="idea-landscape"
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "安装需要 Python 3，请先安装 Python 3.8 或更高版本。" >&2
+  exit 1
+fi
 
 resolve_phys_dir() {
   local d="$1"
@@ -101,26 +105,7 @@ copy_skill_to() {
     exit 1
   fi
 
-  if command -v rsync >/dev/null 2>&1; then
-    mkdir -p "$real_target"
-    rsync -a --delete \
-      --exclude ".git" \
-      --exclude "__pycache__" \
-      --exclude "*.pyc" \
-      --exclude ".DS_Store" \
-      "$SRC_DIR/" "$real_target/"
-  else
-    local stage_dir="${real_base%/}/.${SKILL_NAME}.stage.$$"
-    rm -rf "$stage_dir"
-    mkdir -p "$stage_dir"
-    cp -R "$SRC_DIR/." "$stage_dir/"
-    rm -rf "$stage_dir/.git" "$stage_dir/.DS_Store"
-    find "$stage_dir" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
-    find "$stage_dir" -name "*.pyc" -type f -delete 2>/dev/null || true
-    mkdir -p "$real_target"
-    cp -R "$stage_dir/." "$real_target/"
-    rm -rf "$stage_dir"
-  fi
+  python3 "$SRC_DIR/scripts/install_files.py" "$SRC_DIR" "$real_target"
 
   LAST_INSTALLED_DIR="$real_target"
   echo "  [完成] 已安装至: $real_target"

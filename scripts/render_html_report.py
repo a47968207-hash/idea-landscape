@@ -54,7 +54,7 @@ def convert_markdown_via_pandoc(md_text: str) -> Optional[str]:
     if not pandoc_bin:
         return None
     proc = subprocess.run(
-        [pandoc_bin, "--from=gfm", "--to=html5", "--no-highlight"],
+        [pandoc_bin, "--from=gfm", "--to=html5", "--no-highlight", "--wrap=none"],
         input=md_text,
         capture_output=True,
         text=True,
@@ -426,7 +426,7 @@ def make_evidence_subsections_collapsible(body_html: str) -> str:
 
         controls = (
             '<div class="drawer-toolbar">'
-            '<span>以下完整档案与 Markdown 底稿逐字一致，可按需展开单条或一键展开全部：</span>'
+            '<span>选择标题可查看详细资料。</span>'
             '<div class="drawer-actions">'
             '<button type="button" onclick="toggleAllDrawers(true)">全部展开</button>'
             '<button type="button" onclick="toggleAllDrawers(false)">全部收起</button>'
@@ -979,9 +979,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <body>
   <header class="topbar">
     <div class="topbar-meta">
-      {edition_switcher}
-      <span class="fidelity-badge">同源阅读版 · 与 Markdown 逐字一致</span>
-      <span>源：<code>{source_name}</code></span>
+{edition_switcher}
+      <span class="fidelity-badge">HTML 阅读版</span>
+      <span>原文 <code>{source_name}</code></span>
     </div>
     <div class="topbar-right">
       <span>{generated_at}</span>
@@ -1152,6 +1152,7 @@ def render_report(
     role: Optional[str] = None,
     companion_md_path: Optional[pathlib.Path] = None,
     companion_html_path: Optional[pathlib.Path] = None,
+    related_pages=(),
 ) -> None:
     md_text = md_path.read_text(encoding="utf-8").replace(r"\$", "$")
 
@@ -1167,6 +1168,9 @@ def render_report(
         companion_md_name = companion_md_path.name
 
     body = rewrite_companion_md_links(raw_html, companion_md_name, companion_rel)
+    for other_md, other_html in related_pages:
+        rel = os.path.relpath(other_html, start=out_path.parent)
+        body = rewrite_companion_md_links(body, other_md.name, rel)
     body = upgrade_gfm_alerts(body)
     body = enhance_status_pills(body)
     body = enhance_external_links_and_media(body)
@@ -1220,12 +1224,21 @@ def main() -> int:
         "--out-dir",
         help="Optional output directory when using --pair (defaults to each input file's directory)",
     )
+    parser.add_argument("--review", help="Render an optional review Markdown file alongside --pair")
     args = parser.parse_args()
+    if args.review and not args.pair:
+        parser.error("--review requires --pair")
 
     if args.pair:
         brief_md = pathlib.Path(args.pair[0]).expanduser().resolve()
         full_md = pathlib.Path(args.pair[1]).expanduser().resolve()
-        for p in (brief_md, full_md):
+        review_md = pathlib.Path(args.review).expanduser().resolve() if args.review else None
+        sources = [brief_md, full_md] + ([review_md] if review_md else [])
+        if len({p.stem.casefold() for p in sources}) != len(sources):
+            parser.error("Each report needs a different file name")
+        for p in sources:
+            if p.suffix.lower() != ".md":
+                parser.error("Report files must use the .md extension")
             if not p.is_file():
                 print(f"Error: Markdown file not found: {p}", file=sys.stderr)
                 return 1
@@ -1233,10 +1246,17 @@ def main() -> int:
         brief_html = (out_dir / brief_md.with_suffix(".html").name) if out_dir else brief_md.with_suffix(".html")
         full_html = (out_dir / full_md.with_suffix(".html").name) if out_dir else full_md.with_suffix(".html")
 
+        related = []
+        if review_md:
+            review_html = (out_dir or review_md.parent) / review_md.with_suffix(".html").name
+            related.append((review_md, review_html))
+            render_report(review_md, review_html, related_pages=[(brief_md, brief_html), (full_md, full_html)])
+
         render_report(
             brief_md,
             brief_html,
             role="brief",
+            related_pages=related,
             companion_md_path=full_md,
             companion_html_path=full_html,
         )
@@ -1244,6 +1264,7 @@ def main() -> int:
             full_md,
             full_html,
             role="full",
+            related_pages=related,
             companion_md_path=brief_md,
             companion_html_path=brief_html,
         )

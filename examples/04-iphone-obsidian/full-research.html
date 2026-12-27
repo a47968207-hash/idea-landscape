@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>iPhone 录音怎样自动变成 Obsidian 笔记</title>
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --surface-muted: #f3f2ee;
+      --text: #1c1e21;
+      --text-secondary: #575b62;
+      --border: #e3e1dc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f0ec;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    html[data-theme="dark"] {
+      --bg: #121417;
+      --surface: #191c20;
+      --surface-muted: #21252b;
+      --text: #e6e8eb;
+      --text-secondary: #9ca3af;
+      --border: #2d323a;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --code-bg: #23272e;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                   "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.82;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .edition-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .edition-tabs a, .edition-tabs span {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .edition-tabs span.current {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+      font-weight: 600;
+    }
+    .edition-tabs a:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface) 60%, transparent);
+    }
+    .fidelity-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .topbar button, .drawer-actions button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .topbar button:hover, .drawer-actions button:hover {
+      border-color: var(--accent);
+      background: var(--surface-muted);
+    }
+    .page-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 24px 88px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 48px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .page-shell {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .toc-sidebar {
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+    .toc-sidebar {
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      padding-right: 8px;
+      font-size: 13.5px;
+      border-right: 1px solid var(--border);
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .toc-list li {
+      margin: 3px 0;
+    }
+    .toc-list li.toc-h3 {
+      padding-left: 14px;
+      font-size: 12.8px;
+    }
+    .toc-list a {
+      display: block;
+      padding: 4px 8px;
+      border-radius: 5px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      line-height: 1.45;
+      transition: color 0.15s, background 0.15s;
+    }
+    .toc-list a:hover {
+      color: var(--text);
+      background: var(--surface-muted);
+    }
+    .toc-list a.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+    main.article-body {
+      max-width: 780px;
+      width: 100%;
+    }
+    main.article-body > h1:first-child {
+      font-size: 28px;
+      line-height: 1.35;
+      margin: 0 0 20px;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.4;
+      margin: 42px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 74px;
+    }
+    h3 {
+      font-size: 17.5px;
+      line-height: 1.45;
+      margin: 26px 0 10px;
+      scroll-margin-top: 74px;
+    }
+    h4 {
+      font-size: 15.5px;
+      margin: 20px 0 8px;
+    }
+    p {
+      margin: 0 0 16px;
+    }
+    ul, ol {
+      margin: 0 0 18px;
+      padding-left: 22px;
+    }
+    li {
+      margin: 6px 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    a.ext-link::after {
+      content: " ↗";
+      font-size: 0.82em;
+      opacity: 0.78;
+      text-decoration: none;
+      display: inline-block;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 16px 0 22px;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+    }
+    blockquote, .note, .tip, .important, .warning, .caution {
+      margin: 18px 0 24px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      box-shadow: var(--shadow);
+    }
+    blockquote p:last-child, .note p:last-child, .tip p:last-child,
+    .important p:last-child, .warning p:last-child {
+      margin-bottom: 0;
+    }
+    .note .title, .tip .title, .important .title, .warning .title, .caution .title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 34px 0;
+    }
+    figure.landscape-diagram {
+      margin: 22px 0 26px;
+      padding: 20px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+      text-align: center;
+    }
+    main.article-body figure:not(.landscape-diagram) {
+      margin: 16px 0 24px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    main.article-body figure:not(.landscape-diagram) figcaption {
+      margin-top: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+    main.article-body img {
+      max-width: 100%;
+      max-height: 460px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      display: block;
+      margin: 14px auto 8px;
+      cursor: zoom-in;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    main.article-body img:hover {
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.10);
+    }
+    main.article-body figure:not(.landscape-diagram) img {
+      margin: 0 auto;
+      border: none;
+      box-shadow: none;
+    }
+    main.article-body p > em:only-child {
+      display: block;
+      text-align: center;
+      font-style: normal;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      margin-top: -6px;
+      margin-bottom: 18px;
+    }
+    .img-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 18, 22, 0.86);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      cursor: zoom-out;
+    }
+    .img-lightbox.open {
+      display: flex;
+    }
+    .img-lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      background: #fff;
+    }
+    .table-wrap {
+      margin: 18px 0 26px;
+      overflow-x: auto;
+      max-height: 76vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border);
+    }
+    td:first-child {
+      min-width: 136px;
+      font-weight: 500;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface-muted);
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: inset 0 -1px 0 var(--border);
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .pill-direct { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .pill-combo { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .pill-custom { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+    .pill-ref { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+    .pill-warn { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+    .pill-stop { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    tbody tr:nth-child(even) td {
+      background: rgba(15, 23, 42, 0.018);
+    }
+    tbody tr:hover td {
+      background: rgba(29, 78, 216, 0.035);
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    aside.callout-card {
+      margin: 18px 0 22px;
+      padding: 14px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    aside.callout-card .callout-badge {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin-bottom: 6px;
+    }
+    aside.callout-card .callout-body p:last-child,
+    aside.callout-card .callout-body ul:last-child,
+    aside.callout-card .callout-body ol:last-child {
+      margin-bottom: 0;
+    }
+    aside.callout-important {
+      border-left-color: #4f46e5;
+      background: linear-gradient(to right, rgba(79, 70, 229, 0.055), var(--surface) 45%);
+    }
+    aside.callout-important .callout-badge { color: #4338ca; }
+    aside.callout-tip {
+      border-left-color: #059669;
+      background: linear-gradient(to right, rgba(5, 150, 105, 0.055), var(--surface) 45%);
+    }
+    aside.callout-tip .callout-badge { color: #047857; }
+    aside.callout-warning {
+      border-left-color: #d97706;
+      background: linear-gradient(to right, rgba(217, 119, 6, 0.06), var(--surface) 45%);
+    }
+    aside.callout-warning .callout-badge { color: #b45309; }
+    aside.callout-caution {
+      border-left-color: #dc2626;
+      background: linear-gradient(to right, rgba(220, 38, 38, 0.055), var(--surface) 45%);
+    }
+    aside.callout-caution .callout-badge { color: #b91c1c; }
+    aside.callout-note {
+      border-left-color: #2563eb;
+      background: linear-gradient(to right, rgba(37, 99, 235, 0.05), var(--surface) 45%);
+    }
+    aside.callout-note .callout-badge { color: #1d4ed8; }
+    .drawer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin: 12px 0 16px;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .drawer-actions {
+      display: flex;
+      gap: 8px;
+    }
+    details.evidence-drawer, main.article-body details {
+      margin: 12px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 74px;
+    }
+    details > summary {
+      padding: 12px 16px;
+      font-weight: 600;
+      font-size: 15.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::after {
+      content: "展开详情 +";
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    details[open] > summary::after {
+      content: "收起 −";
+      color: var(--text-secondary);
+    }
+    .drawer-body {
+      padding: 14px 18px 6px;
+    }
+    @media print {
+      .topbar, .toc-sidebar, .drawer-toolbar { display: none; }
+      .page-shell { display: block; padding: 0; }
+      details { open: true; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-meta">
+<nav class="edition-tabs" aria-label="版本切换"><a href="pm-brief.html">← 📖 产品经理速读版</a><span class="current">🔬 完整研究版</span></nav>
+      <span class="fidelity-badge">HTML 阅读版</span>
+      <span>原文 <code>full-research.md</code></span>
+    </div>
+    <div class="topbar-right">
+      <span>2026-12-27 11:43</span>
+      <button type="button" onclick="toggleTheme()" id="theme-btn">切换深色阅读</button>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <aside class="toc-sidebar" aria-label="目录导航">
+      <div class="toc-title">本页目录</div>
+      <ul class="toc-list" id="toc-list">
+        <li class="toc-h2"><a href="#一-探索现状综述">一、探索现状综述</a></li>
+        <li class="toc-h2"><a href="#二-主要做法与代表成果">二、主要做法与代表成果</a></li>
+        <li class="toc-h3"><a href="#2-1-直接在手机上写入新笔记">2.1 直接在手机上写入新笔记</a></li>
+        <li class="toc-h3"><a href="#2-2-将已有录音整理到日记">2.2 将已有录音整理到日记</a></li>
+        <li class="toc-h3"><a href="#2-3-用电脑持续接收录音">2.3 用电脑持续接收录音</a></li>
+        <li class="toc-h2"><a href="#三-与你的需求有什么关系">三、与你的需求有什么关系</a></li>
+        <li class="toc-h3"><a href="#3-1-直接试用与组合采用路径">3.1 直接试用与组合采用路径</a></li>
+        <li class="toc-h3"><a href="#3-2-怎样继续使用原有笔记">3.2 怎样继续使用原有笔记</a></li>
+        <li class="toc-h2"><a href="#四-完整项目与资料来源">四、完整项目与资料来源</a></li>
+        <li class="toc-h3"><a href="#4-1-obsidian-语音记录">4.1 Obsidian 语音记录</a></li>
+        <li class="toc-h3"><a href="#4-2-apple-语音备忘录与快捷指令">4.2 Apple 语音备忘录与快捷指令</a></li>
+        <li class="toc-h3"><a href="#4-3-v2md">4.3 v2md</a></li>
+        <li class="toc-h3"><a href="#4-4-recordnote">4.4 RecordNote</a></li>
+        <li class="toc-h3"><a href="#4-5-voice-memory">4.5 voice-memory</a></li>
+        <li class="toc-h3"><a href="#4-6-scribewatch">4.6 ScribeWatch</a></li>
+        <li class="toc-h3"><a href="#4-7-macwhisper">4.7 MacWhisper</a></li>
+        <li class="toc-h3"><a href="#4-8-voicenotes">4.8 Voicenotes</a></li>
+        <li class="toc-h3"><a href="#4-9-windows-与-voice-notes-to-obsidian">4.9 Windows 与 voice-notes-to-obsidian</a></li>
+        <li class="toc-h3"><a href="#4-10-其他手机应用">4.10 其他手机应用</a></li>
+        <li class="toc-h3"><a href="#4-11-其他-mac-项目">4.11 其他 Mac 项目</a></li>
+        <li class="toc-h3"><a href="#4-12-检索范围和更新条件">4.12 检索范围和更新条件</a></li>
+      </ul>
+    </aside>
+
+    <main class="article-body" id="article-root">
+      <h1 id="iphone-录音怎样自动变成-obsidian-笔记">iPhone 录音怎样自动变成 Obsidian 笔记</h1>
+<p><a href="pm-brief.html">阅读速读版</a> · <a href="review.html">独立复核记录</a> · 2026 年 12 月 27 日</p>
+<aside class="callout-card callout-important"><div class="callout-badge">📌 核心结论 / 重点提示</div><div class="callout-body"><ul>
+<li><strong>新录一条想法</strong>，在 Obsidian 选好中文和保存位置，录完确认。要回听，请提前打开保存音频的选项。</li>
+<li><strong>整理已有语音备忘录</strong>，少量可以逐条复制听写文本，一次处理多条可以导出文件，或用 Mac 接收录音。</li>
+<li><strong>希望长期自动整理</strong>，先确定是否愿意改变录音习惯。用 v2md 录音可付费自动导出，继续用语音备忘录可配置 Mac 定时处理。</li>
+</ul></div></aside>
+<h2 id="一-探索现状综述">一、探索现状综述</h2>
+<p><strong>在手机上按哪个录音键，决定了哪些步骤可以省掉。</strong> 在笔记应用内录音，应用能直接写入文字。录音已经保存在苹果语音备忘录时，其他工具还需要取得文本或音频文件。支持导出 Markdown 的应用未必能自动读取苹果录音库。</p>
+<p><strong>这次复用了什么？</strong> <a href="https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-full-research.md" target="_blank" rel="noopener noreferrer" class="ext-link">此前的随身录音设备调研</a>讨论使用手机还是另带一台设备，也提到录音积累后难以找回原话的问题。本次沿用检索和回听的测试方法，重新核对手机端软件、导入条件、费用与数据去向。设备购买建议没有直接用于软件选择。</p>
+<p><strong>实际验证了哪一步？</strong> 在 Apple 芯片 Mac 上用 17.7 秒合成普通话，运行 voice-memory 转写并向临时笔记目录写入 Markdown。按时间截取的原音长 6 秒。再次同步保留了批注。下文其他应用的判断依据是厂商资料、公开代码与版本记录。voice-memory 与本调研工具由同一作者维护。</p>
+<h2 id="二-主要做法与代表成果">二、主要做法与代表成果</h2>
+<h3 id="2-1-直接在手机上写入新笔记">2.1 直接在手机上写入新笔记</h3>
+<p><strong>只需随手记，先试 Obsidian。</strong> 打开快速记录，选择目标目录或日记，开启中文语音记录。说出一句包含日期和理由的话，点对勾保存。若锁屏小组件无法直接录音，先查系统和应用版本。要使用其他录音应用生成独立文件，先在 v2md 用免费手动导出测试目录。</p>
+<h3 id="2-2-将已有录音整理到日记">2.2 将已有录音整理到日记</h3>
+<p><strong>只需已有听写文本时，可以少做一次转写。</strong> 在语音备忘录中复制文本。创建快捷指令，按顺序加入<a href="https://support.apple.com/zh-cn/guide/shortcuts/-apd081d9d61f/ios" target="_blank" rel="noopener noreferrer" class="ext-link">获取剪贴板</a>和 <a href="https://obsidian.md/zh/help/ios" target="_blank" rel="noopener noreferrer" class="ext-link">Obsidian 的速记到日记</a>，把第一步的结果作为第二步的输入。用一条普通录音检查授权和日期，历史录音应另外注明原始时间。</p>
+<p><strong>想保留音频时，单独导出录音。</strong> 选取文件交给 RecordNote 等插件处理，或把文件存入指定目录交给电脑。语音备忘录没有显示听写文本时也可这样做。</p>
+<h3 id="2-3-用电脑持续接收录音">2.3 用电脑持续接收录音</h3>
+<p><strong>先选好从手机到电脑的传输方式。</strong> 继续用语音备忘录时，可以通过 iCloud 同步到 Mac。使用其他录音应用或 Windows 电脑时，可以导出到电脑可访问的文件夹。只允许本地处理时，先确认是否允许云端传输，必要时手动复制文件。</p>
+<p><strong>分两步查找遗漏。</strong> 传输完成表示文件到了电脑。还应核对转写程序是否处理了文件、Obsidian 是否能搜索到文本。文件正在下载时，先等待写入完成，再检查下一次运行结果。</p>
+<h2 id="三-与你的需求有什么关系">三、与你的需求有什么关系</h2>
+<h3 id="3-1-直接试用与组合采用路径">3.1 直接试用与组合采用路径</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>方案</th>
+<th>从哪里录音</th>
+<th>所需设备</th>
+<th>自动完成什么</th>
+<th>主要限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Obsidian 语音记录</td>
+<td>Obsidian</td>
+<td>iPhone</td>
+<td>实时转写，确认后保存</td>
+<td>iOS 26 起，原音需另开</td>
+</tr>
+<tr>
+<td>Apple 与快捷指令</td>
+<td>语音备忘录</td>
+<td>iPhone</td>
+<td>追加已复制的文本</td>
+<td>每条都要手动选取</td>
+</tr>
+<tr>
+<td>v2md</td>
+<td>v2md</td>
+<td>iPhone</td>
+<td>转写后自动导出文件</td>
+<td>自动导出收费</td>
+</tr>
+<tr>
+<td>RecordNote</td>
+<td>插件或已有文件</td>
+<td>iPhone 等</td>
+<td>处理选中的录音</td>
+<td>先检查转写服务与费用</td>
+</tr>
+<tr>
+<td>voice-memory</td>
+<td>语音备忘录</td>
+<td>Apple 芯片 Mac</td>
+<td>定时生成每日笔记和会议稿</td>
+<td>需安装模型、启用同步</td>
+</tr>
+<tr>
+<td>ScribeWatch</td>
+<td>指定文件夹</td>
+<td>电脑</td>
+<td>发现文件后处理</td>
+<td>需安排传输并测试中文</td>
+</tr>
+<tr>
+<td>MacWhisper</td>
+<td>指定文件夹等</td>
+<td>Mac</td>
+<td>向 Obsidian 发送转写结果</td>
+<td>Pro 和插件</td>
+</tr>
+<tr>
+<td>Voicenotes</td>
+<td>Voicenotes</td>
+<td>手机与插件</td>
+<td>定时同步笔记</td>
+<td>云端服务与付费集成</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="对当前需求的价值判断">对当前需求的价值判断</h4>
+<p><strong>新录音先试系统已有的工具。</strong> 若不再需要手工复制且能找到原话，继续使用即可。若每天仍需逐条搬运，先比较更换录音应用的成本和维护电脑的成本。需要保留原有习惯、批量处理中文、按时间回听时，Mac 本地程序才更值得投入时间。</p>
+<aside class="callout-card callout-tip"><div class="callout-badge">💡 实操建议 / 最小试金石</div><div class="callout-body"><p>已有 200 条中文录音时，先导出三条副本。关闭自动来源，把副本放入 voice-memory 的 <code>inbox/</code>，在本地测试目录运行两次。逐一核对文字、数量和日期，编辑其中一条再检查批注。若出现重复笔记或日期错位，先检查文件名、录音时间与来源，再决定是否扩大导入范围。</p></div></aside>
+<h3 id="3-2-怎样继续使用原有笔记">3.2 怎样继续使用原有笔记</h3>
+<p><strong>把自己的判断留在容易找到的地方。</strong> 如果要记入同一篇日记，可以在模板中放一个「语音记录」标题，再把文字追加到这个位置。需要多次转写时，把长期保留的评论写入关联笔记，或保留可人工合并的版本。</p>
+<p><strong>回听需求会改变保存方式。</strong> 仅为检索可以只存文本。要长期回听，检查原音保留期限、笔记链接能否跨设备打开、同步空间是否足够。本次测试只核实了 Mac 本机截取原音。</p>
+<aside class="callout-card callout-note"><div class="callout-badge">ℹ️ 背景说明</div><div class="callout-body"><p>继续追问时给出一条会改变选择的条件。例如「我只有 iPhone，也不想订阅，能把多条新录音写到同一篇日记吗？」先试 Obsidian 的日记保存位置。已有录音则试剪贴板快捷指令。</p></div></aside>
+<h2 id="四-完整项目与资料来源">四、完整项目与资料来源</h2>
+
+<div class="drawer-toolbar"><span>选择标题可查看详细资料。</span><div class="drawer-actions"><button type="button" onclick="toggleAllDrawers(true)">全部展开</button><button type="button" onclick="toggleAllDrawers(false)">全部收起</button></div></div>
+<details class="evidence-drawer" id="4-1-obsidian-语音记录"><summary>4.1 Obsidian 语音记录</summary><div class="drawer-body">
+<p><a href="https://obsidian.md/zh/help/quick-capture" target="_blank" rel="noopener noreferrer" class="ext-link">快速记录帮助</a>列出 iOS 26 起的系统要求、录音设置和支持语言，包括中文与粤语，实际以设备显示为准。<a href="https://obsidian.md/changelog/2026-11-02-mobile-v1.15.0/" target="_blank" rel="noopener noreferrer" class="ext-link">2026 年 11 月的移动版 1.15</a>加入语音记录。<a href="https://obsidian.md/changelog/2026-11-12-mobile-v1.15.1/" target="_blank" rel="noopener noreferrer" class="ext-link">1.15.1</a>开始默认关闭音频保存。</p>
+<p><a href="https://obsidian.md/changelog/2026-12-22-mobile-v1.16.2/" target="_blank" rel="noopener noreferrer" class="ext-link">2026 年 12 月的 1.16</a>支持小组件直接录音。<a href="https://obsidian.md/zh/help/ios" target="_blank" rel="noopener noreferrer" class="ext-link">iOS 帮助</a>列出语音记录、追加日记等快捷指令。<a href="https://obsidian.md/pricing" target="_blank" rel="noopener noreferrer" class="ext-link">基础应用免费</a>，官方跨设备同步另计。这里的录音入口用于新录音。</p>
+</div></details>
+<details class="evidence-drawer" id="4-2-apple-语音备忘录与快捷指令"><summary>4.2 Apple 语音备忘录与快捷指令</summary><div class="drawer-body">
+<p><a href="https://support.apple.com/zh-cn/guide/iphone/iph00953a982/ios" target="_blank" rel="noopener noreferrer" class="ext-link">Apple 中文文档</a>说明 iPhone 12 及后续机型可以查看和复制听写文本，支持简繁中文，部分国家或地区受限。复制文字不会同时复制音频。要继续在 Mac 使用录音，按<a href="https://support.apple.com/zh-cn/guide/voice-memos/vma6cc4d0571/mac" target="_blank" rel="noopener noreferrer" class="ext-link">同步说明</a>开启 iCloud。此方案不需要额外购买转写应用。</p>
+</div></details>
+<details class="evidence-drawer" id="4-3-v2md"><summary>4.3 v2md</summary><div class="drawer-body">
+<p><a href="https://apps.apple.com/cn/app/v2md-%E5%BD%95%E9%9F%B3%E8%BD%AC%E6%96%87%E5%AD%97%E7%AC%94%E8%AE%B0/id6744820344" target="_blank" rel="noopener noreferrer" class="ext-link">中国区 App Store</a>列出设备端中文转写和免费手动导出。每次转写后自动导出需要高级版或一次购买 Offline Plus。云端转写会传输音频，在线整理等功能会处理相关文本。应先用目标仓库验证实际写入权限。</p>
+</div></details>
+<details class="evidence-drawer" id="4-4-recordnote"><summary>4.4 RecordNote</summary><div class="drawer-body">
+<p><a href="https://community.obsidian.md/plugins/recordnote" target="_blank" rel="noopener noreferrer" class="ext-link">社区插件目录</a>与<a href="https://github.com/0xcjl/RecordNote" target="_blank" rel="noopener noreferrer" class="ext-link">项目说明</a>列出移动端录音、导入已有文件、使用已有转写和整理笔记等功能。适合先从手机分享一条录音测试。安装前检查模型服务、凭据、单文件限制和计费。未验证自动读取整个语音备忘录库。</p>
+</div></details>
+<details class="evidence-drawer" id="4-5-voice-memory"><summary>4.5 voice-memory</summary><div class="drawer-body">
+<p><a href="https://github.com/a47968207-hash/voice-memory" target="_blank" rel="noopener noreferrer" class="ext-link">使用说明</a>和<a href="https://github.com/a47968207-hash/voice-memory/blob/main/config/settings.example.json" target="_blank" rel="noopener noreferrer" class="ext-link">配置模板</a>列出 Apple 芯片 Mac、FFmpeg 和模型要求。项目采用 MIT 许可，本地转写无需订阅。语音备忘录首次默认检查最近 24 小时，后续依据<a href="https://github.com/a47968207-hash/voice-memory/blob/main/scripts/sync_voice_memos.py" target="_blank" rel="noopener noreferrer" class="ext-link">导入记录</a>处理新增内容。历史录音可按日期补充。</p>
+<p><strong>定时运行和写入 Obsidian 需要分别开启。</strong> 同步内容包括每日笔记、会议草稿和索引，分段逐字稿和归档音频留在 Mac。符合条件的本地原音默认 30 天后可被清理。</p>
+<p><a href="https://github.com/a47968207-hash/voice-memory/commit/071f49b9a8fa7d2ffba9dcf4b75d0d7afb6e7f32" target="_blank" rel="noopener noreferrer" class="ext-link">本次测试版本</a>使用合成语音、临时录音目录和测试笔记目录。验证了登记测试声纹、转写、截取原音、保留批注及另存冲突稿。没有测试真实 iCloud 传输和多人识别准确率。</p>
+</div></details>
+<details class="evidence-drawer" id="4-6-scribewatch"><summary>4.6 ScribeWatch</summary><div class="drawer-body">
+<p><a href="https://github.com/GodsQuantum/ScribeWatch" target="_blank" rel="noopener noreferrer" class="ext-link">开源项目</a>可监视电脑上的文件夹，生成 Markdown 并归档处理过的文件。<a href="https://github.com/GodsQuantum/ScribeWatch/releases/tag/v0.6.6" target="_blank" rel="noopener noreferrer" class="ext-link">安装包</a>覆盖 Windows、macOS 和 Linux。要自行安排把录音放入该目录。根据模型选择检查下载量、中文支持和是否使用外部服务。</p>
+</div></details>
+<details class="evidence-drawer" id="4-7-macwhisper"><summary>4.7 MacWhisper</summary><div class="drawer-body">
+<p><a href="https://docs.macwhisper.com/article/53-integrating-macwhisper-with-other-services" target="_blank" rel="noopener noreferrer" class="ext-link">官方集成说明</a>要求 Pro 和 Obsidian 的 Local REST API 插件。<a href="https://docs.macwhisper.com/article/35-automatically-transcribing-files-in-watch-folders" target="_blank" rel="noopener noreferrer" class="ext-link">文件夹自动转写</a>适合电脑已能收到录音的用户。试用时另查转写完成后能否在选定目录中自动创建笔记。</p>
+</div></details>
+<details class="evidence-drawer" id="4-8-voicenotes"><summary>4.8 Voicenotes</summary><div class="drawer-body">
+<p><a href="https://help.voicenotes.com/en/articles/15389129-pricing-and-billing" target="_blank" rel="noopener noreferrer" class="ext-link">订阅说明</a>将 Obsidian 列为 Pro 高级集成。<a href="https://help.voicenotes.com/en/articles/13250610-obsidian-plugin" target="_blank" rel="noopener noreferrer" class="ext-link">官方插件</a>支持配置同步频率、目录和音频下载。默认不下载音频。需要使用云端账户，适合已在该服务录音的用户。</p>
+</div></details>
+<details class="evidence-drawer" id="4-9-windows-与-voice-notes-to-obsidian"><summary>4.9 Windows 与 voice-notes-to-obsidian</summary><div class="drawer-body">
+<p><a href="https://github.com/ForeignTrades/voice-notes-to-obsidian" target="_blank" rel="noopener noreferrer" class="ext-link">项目文档</a>介绍用快捷指令将录音写入 iCloud 云盘，再由 Windows 处理。<a href="https://github.com/ForeignTrades/voice-notes-to-obsidian/blob/main/process_voice_notes.py" target="_blank" rel="noopener noreferrer" class="ext-link">处理程序</a>默认选择英语模型 <code>medium.en</code>，中文应改用多语言模型。默认尝试通过 Claude CLI 整理逐字稿。若希望避免这一步，运行前设置 <code>VOICE_NOTES_CLEANUP=0</code>。</p>
+</div></details>
+<details class="evidence-drawer" id="4-10-其他手机应用"><summary>4.10 其他手机应用</summary><div class="drawer-body">
+<ul>
+<li><a href="https://apps.apple.com/kw/app/markdown-voice-memos/id6754059256" target="_blank" rel="noopener noreferrer" class="ext-link">Markdown Voice Memos</a>可导入录音、选择保存目录，提供支持中文的设备端模型。具体内购范围待确认。</li>
+<li><a href="https://apps.apple.com/us/app/vox-md-quick-capture-notes/id6758967337" target="_blank" rel="noopener noreferrer" class="ext-link">Vox.md</a>可写入指定目录，使用预设新建或追加内容。先检查试用次数和后续费用。上述两个链接来自不同地区的商店。</li>
+<li><a href="https://whispernotes.app/save-transcripts-to-folder" target="_blank" rel="noopener noreferrer" class="ext-link">Whisper Notes</a>的 iPhone 自动副本是 TXT。手动可导出 Markdown，Mac 版可在录音旁自动生成 Markdown。</li>
+</ul>
+</div></details>
+<details class="evidence-drawer" id="4-11-其他-mac-项目"><summary>4.11 其他 Mac 项目</summary><div class="drawer-body">
+<p><a href="https://github.com/ibrahiem9/apple-to-obsidian" target="_blank" rel="noopener noreferrer" class="ext-link">apple-to-obsidian</a>需要 Apple 芯片、macOS 26 和构建工具。当前每条录音仅支持英语、阿拉伯语或乌尔都语中的一种，中文录音可以跳过。</p>
+<p><a href="https://github.com/rupertbreheny/voice-to-vault" target="_blank" rel="noopener noreferrer" class="ext-link">voice-to-vault</a>默认将音频交给云端模型处理，成本由所用服务决定。原音链接指向电脑上的文件，在手机上回听前需要额外检查。</p>
+</div></details>
+<details class="evidence-drawer" id="4-12-检索范围和更新条件"><summary>4.12 检索范围和更新条件</summary><div class="drawer-body">
+<p>2026 年 12 月查阅中英文官方帮助、产品版本记录、应用商店、公开代码与<a href="https://www.reddit.com/r/ObsidianMD/comments/1ye0hk9/i_turned_apple_watch_voice_memos_into/" target="_blank" rel="noopener noreferrer" class="ext-link">用户实践</a>。<a href="review.html">复核记录</a>说明独立检索对结论的影响。价格、语言与文件权限以使用地区和设备版本为准。</p>
+<p>如果未来 Obsidian 支持自动处理已有苹果语音备忘录，或手机应用允许在本地直接读取用户授权的录音库，应先重试手机方案，再决定是否继续维护电脑端程序。</p>
+</div></details>
+    </main>
+  </div>
+
+  <div class="img-lightbox" id="img-lightbox" onclick="closeLightbox()" role="dialog" aria-label="放大查看演示截图">
+    <img id="img-lightbox-target" src="" alt="" />
+  </div>
+
+  <script>
+    function closeLightbox() {
+      const box = document.getElementById('img-lightbox');
+      box.classList.remove('open');
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
+    window.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('main.article-body img').forEach((img) => {
+        img.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const target = document.getElementById('img-lightbox-target');
+          target.src = img.currentSrc || img.src;
+          target.alt = img.alt || '';
+          document.getElementById('img-lightbox').classList.add('open');
+        });
+      });
+    });
+    function toggleAllDrawers(openState) {
+      document.querySelectorAll('main.article-body details').forEach((el) => {
+        el.open = openState;
+      });
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      document.getElementById('theme-btn').textContent =
+        next === 'dark' ? '切换浅色阅读' : '切换深色阅读';
+      if (window.__rerenderMermaid) window.__rerenderMermaid(next);
+    }
+
+    function expandHashTarget() {
+      if (!window.location.hash) return;
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = document.getElementById(id);
+      if (!target) return;
+      if (target.tagName.toLowerCase() === 'details') target.open = true;
+      const parentDetails = target.closest('details');
+      if (parentDetails) parentDetails.open = true;
+    }
+    window.addEventListener('DOMContentLoaded', expandHashTarget);
+    window.addEventListener('hashchange', expandHashTarget);
+
+    document.querySelectorAll('#toc-list a').forEach((link) => {
+      link.addEventListener('click', () => {
+        const id = decodeURIComponent(link.getAttribute('href').slice(1));
+        const target = document.getElementById(id);
+        if (!target) return;
+        if (target.tagName.toLowerCase() === 'details') target.open = true;
+        const parentDetails = target.closest('details');
+        if (parentDetails) parentDetails.open = true;
+      });
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-list a'));
+    const observed = tocLinks
+      .map((a) => document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))))
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && observed.length > 0) {
+      const spy = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.id;
+              tocLinks.forEach((a) => {
+                a.classList.toggle('active', decodeURIComponent(a.getAttribute('href').slice(1)) === id);
+              });
+            }
+          });
+        },
+        { rootMargin: '-80px 0px -70% 0px', threshold: 0 }
+      );
+      observed.forEach((el) => spy.observe(el));
+    }
+  </script>
+
+  <script type="module">
+    const diagrams = Array.from(document.querySelectorAll('.mermaid'));
+    diagrams.forEach((el) => el.setAttribute('data-raw', el.textContent));
+
+    if (diagrams.length > 0) {
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+        const mermaid = mod.default;
+        const renderAll = async (themeMode) => {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: themeMode === 'dark' ? 'dark' : 'neutral',
+            securityLevel: 'strict',
+            flowchart: { htmlLabels: true, curve: 'basis' },
+          });
+          for (const el of diagrams) {
+            el.removeAttribute('data-processed');
+            el.textContent = el.getAttribute('data-raw');
+          }
+          await mermaid.run({ nodes: diagrams });
+        };
+        window.__rerenderMermaid = renderAll;
+        await renderAll(document.documentElement.getAttribute('data-theme'));
+      } catch (err) {
+        diagrams.forEach((el) => {
+          el.style.textAlign = 'left';
+          el.style.whiteSpace = 'pre';
+          el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+          el.style.fontSize = '13px';
+        });
+      }
+    }
+  </script>
+</body>
+</html>
