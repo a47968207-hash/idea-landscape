@@ -1,55 +1,93 @@
 # idea-landscape
 
-Before building or buying software, find out what existing tools can do, what they cost and where you would still need custom work. Ask one question in an AI assistant to get a short recommendation and a research report with sources.
+**Before you build a product, find out how much of it already exists.** Describe the problem you want to solve. This Agent Skill compares built-in features, commercial tools and open source projects. It tells you what to try first, what requires a paid plan or admin approval and what you might still need to build.
 
-[中文说明](README.md) · [Four studies in Chinese](examples/README.md) · [Tests](https://github.com/a47968207-hash/idea-landscape/actions/workflows/tests.yml)
+I had set aside two weeks to build a chat assistant across four messaging apps. After a meeting, I would come back to hundreds of unread messages with one question in mind. **Who was still waiting for a reply from me?** After checking what each app could do and what access I would need, I put development on hold to try the features in my most-used app first. [Read the study](examples/01-idea-im-efficiency/pm-brief.md).
 
-## Can iPhone recordings become Obsidian notes automatically?
+I borrowed the idea of searching across several sources from [last30days-skill](https://github.com/mvanhorn/last30days-skill). The result is a short recommendation for making a decision and a full report with costs, limitations and links to sources.
 
-We started from a [previous study of recording devices](https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-pm-brief.md). For new notes, start with Obsidian Voice Capture. Existing Apple Voice Memos require a separate import step. The report compares on-device capture, Shortcuts, subscriptions and desktop processing.
+[中文说明](README.md) · [Four studies in Chinese](examples/README.md)
 
-[Brief](examples/04-iphone-obsidian/pm-brief.md) · [Full report](examples/04-iphone-obsidian/full-research.md) · [What changed after independent review](examples/04-iphone-obsidian/review.md)
+![A real brief comparing ways to send new and existing iPhone recordings to Obsidian](assets/report-preview.png)
 
-![The brief, rendered from the published case](assets/report-preview.png)
+Can iPhone recordings become Obsidian notes automatically? [Read the brief](examples/04-iphone-obsidian/pm-brief.md) · [Check the full report and sources](examples/04-iphone-obsidian/full-research.md)
 
-## Install and try a question
+## Install and open a report
 
-Use Git, Python 3 and an assistant that supports Agent Skills and web search. For Codex, run the commands below.
+Use Git, Bash and Python 3. This example installs the skill for Codex. The last command renders an included study without calling a model.
 
 ```bash
-git clone https://github.com/a47968207-hash/idea-landscape.git
-cd idea-landscape
+git clone https://github.com/a47968207-hash/idea-landscape.git && cd idea-landscape
 bash install.sh --target codex
+example=examples/04-iphone-obsidian
+python3 scripts/render_html_report.py --pair "$example/pm-brief.md" "$example/full-research.md" --review "$example/review.md" --out-dir output
 ```
 
-Other targets include `claude`, `cursor`, `antigravity` and `opencode`. Open a new session and ask a question like this one.
+Open `output/pm-brief.html` in your browser to switch between the brief, the full report and the review notes. You can replace `codex` with `claude`, `cursor`, `antigravity` or `opencode`.
 
-> Use idea-landscape to find ways to turn iPhone recordings into Obsidian notes. I already have a report in my project docs. Check what still applies and what has changed.
+**Start a study of your own.** Open a new session in an assistant with web search and ask a question like this one.
 
-Follow up with a constraint like this one.
+> Use idea-landscape to help me keep up with a dozen work chats. When I come out of meetings I often forget to reply. Without admin access, which built-in features can show me who is waiting? Can they catch messages I already opened?
 
-> I have 200 Voice Memos in Mandarin and need local transcription on a Mac. How can I test three files and keep my annotations?
+The assistant asks you to confirm the goal and constraints and choose whether to use a second model for independent review. A single model is enough to get started.
 
-The [voice-memory project](https://github.com/a47968207-hash/voice-memory) includes a demo with synthetic speech. Both projects share a maintainer. The study also covers built-in features and alternatives.
+## Findings that changed a decision
 
-## Reuse prior research
+| Original plan | Finding | Next step |
+| --- | --- | --- |
+| [Combine messages from Feishu, DingTalk, WeCom and Slack](examples/01-idea-im-efficiency/full-research.md) | Mentions, unread messages and messages read but left unanswered are different sets. Cross-platform access requires separate permissions and may cost extra per seat. | Put the two-week build on hold. Try mentions and tasks in one app, then check which replies still slip through. |
+| [Send iPhone recordings to Obsidian automatically](examples/04-iphone-obsidian/review.md) | Capturing new thoughts and importing old Voice Memos require different steps. The review also found a setting to check before relying on audio playback. | Try built-in capture for new notes. Test search, playback and annotation preservation on three copies before importing an archive. |
+
+The chat study took about 15.8 minutes for the draft, 14 minutes for independent research and review and 7.5 minutes for source checks and revisions, about 37.3 minutes in total. Timing depends on the question. Verify current pricing and permissions with your own account before buying.
+
+## Questions to try
+
+| Task | Example prompt |
+| --- | --- |
+| Find an existing tool | I want illustrated notes from lecture recordings and slides. Compare built-in features, plugins and open source tools. Which steps would still be manual? |
+| Compare building and buying | We have 20 users. Separate annual subscription fees from setup and maintenance work. List the questions we need to ask vendors when prices are unavailable. |
+| Reuse a report | Check which recommendations from my recorder study still apply. Look for updates that could change my decision. |
+| Design a small trial | I have 200 Mandarin recordings and need local transcription on a Mac. How can I test three files and check that a second import keeps my annotations? |
+
+The recording case builds on a [study of wearable recorders](https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-pm-brief.md). [Voice Memory](https://github.com/a47968207-hash/voice-memory) includes a synthetic speech demo and a small trial. Both projects share a maintainer. The study also compares built-in features and other tools.
+
+## Research workflow and tools
+
+```mermaid
+flowchart TD
+    A["Confirm the goal, constraints and review mode"] --> B["Find relevant sections of existing reports"]
+    B --> C["Search product docs, repositories and user feedback"]
+    C --> D["Draft a comparison of features, costs and access"]
+    D --> E["Verify sources and conditions"]
+    A -.-> F["Optional independent search with Codex"]
+    F --> G["Compare findings with the draft"]
+    D -.-> G
+    G --> E
+    E --> H["Decision brief and full research report"]
+```
+
+| Tool | Role |
+| --- | --- |
+| Your assistant and [SKILL.md](SKILL.md) | Clarify the question, research and check sources, and write two Markdown documents |
+| `find_reports.py` | Search local Markdown offline and return headings, line numbers and keyword counts |
+| `gh_scout.py` and `clean_fetch.py` | Find GitHub projects and extract page text |
+| `verify_survey_sdk.mjs` | Ask Codex to search independently before comparing findings with the draft |
+| `render_html_report.py` | Convert existing reports into linked HTML pages |
+
+## Cost, data and updates
+
+- **Optional review.** The primary model checks how Codex understands the goal and review scope before independent research starts. Review uses additional Codex quota. Install Node.js, run `npm install -g @openai/codex @openai/codex-sdk` and then `codex login`.
+- **Data sharing.** Web searches send queries to external services. Independent review also uses your question, constraints, draft and selected material. Remove anything you cannot share before starting.
+- **Updates.** Running `install.sh` again preserves custom files. Before replacing a changed file, it backs up the previous copy under `${XDG_STATE_HOME:-~/.local/state}/idea-landscape/backups/`. Third-party installers may handle updates differently.
+
+## Local checks and development
 
 ```bash
-python3 scripts/find_reports.py --root examples iPhone Obsidian
+python3 scripts/doctor.py
+python3 scripts/find_reports.py --root examples iPhone Obsidian --limit 2
+python3 -m unittest discover -s tests -v
 ```
 
-Pass one or more `--root` arguments to search local Markdown files or directories. Results contain file names, section titles, line numbers and keyword counts. This command runs offline. Review the material before sharing it with any external service.
+Repeat `--root` to search more than one Markdown file or directory. The report search runs offline.
 
-## Runtime, optional review and updates
-
-A previous study of team messages took about 15.8 minutes to draft, 14 minutes for independent research and review, and 7.5 minutes for source checks and revisions. Total time was about 37.3 minutes. Timing varies by scope, sources and model.
-
-The default research uses your assistant, which first states its understanding of your core purpose and boundaries for your confirmation before searching. Optional independent review uses an authenticated Codex account and additional quota: Codex first outputs its understanding of the confirmed core purpose and review framework for the primary model to check before running independent search and draft verification. Install Node.js, run `npm install -g @openai/codex @openai/codex-sdk`, then run `codex login`. Choose the review mode for each new study. Web searches send queries to external services. Independent review also uses your question, constraints, draft and selected material.
-
-Running `install.sh` again preserves custom files. Before replacing a changed file, it backs up the previous copy under `${XDG_STATE_HOME:-~/.local/state}/idea-landscape/backups/`. Third-party installers may handle updates differently.
-
-## Development
-
-Run `python3 scripts/doctor.py` to check dependencies and `python3 -m unittest discover -s tests -v` to run tests. The [workflow](SKILL.md) describes source checks and report writing. The [scripts](scripts/) support repository search, page reading, offline report rendering and optional review.
-
-Inspired by [last30days-skill](https://github.com/mvanhorn/last30days-skill). [MIT license](LICENSE)
+[Workflow](SKILL.md) · [Report templates](references/) · [Scripts](scripts/) · [Tests](https://github.com/a47968207-hash/idea-landscape/actions/workflows/tests.yml) · [MIT license](LICENSE)
