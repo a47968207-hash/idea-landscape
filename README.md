@@ -51,6 +51,8 @@ python3 scripts/render_html_report.py --pair "$example/pm-brief.md" "$example/fu
 
 录音案例沿用了[随身录音设备调研](https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-pm-brief.md)。[Voice Memory](https://github.com/a47968207-hash/voice-memory) 提供合成语音演示和试用步骤。两个项目由同一作者维护，报告也比较了手机自带功能和其他工具。
 
+调研结束、准备将技术方案、对外说明或代码改动定稿前，可以用 [gpt-review](https://github.com/a47968207-hash/gpt-review) 让独立模型按三分法核对事实，并在断网隔离环境中测试陌生读者单看文档能否读懂。本机同时安装两个技能时，`gpt-review` 会自动复用 `clean_fetch.py` 留存的 72 小时网页原文快照。
+
 ## 调研过程和工具
 
 ```mermaid

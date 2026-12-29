@@ -51,6 +51,8 @@ The chat study took about 15.8 minutes for the draft, 14 minutes for independent
 
 The recording case builds on a [study of wearable recorders](https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-pm-brief.md). [Voice Memory](https://github.com/a47968207-hash/voice-memory) includes a synthetic speech demo and a small trial. Both projects share a maintainer. The study also compares built-in features and other tools.
 
+Once a study turns into an implementation spec, PRD or code change, [gpt-review](https://github.com/a47968207-hash/gpt-review) runs an independent model check on your constraints, local files and draft, with an optional offline zero-context reader pass for external docs. Installing both skills on the same machine lets `gpt-review` reuse `clean_fetch.py`'s 72-hour page snapshots automatically.
+
 ## Research workflow and tools
 
 ```mermaid

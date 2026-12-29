@@ -147,15 +147,24 @@ def main() -> int:
             "[⚪ 可选未装] 并发检索与社媒加速 (anysearch)   : 未安装（不影响运行；选装 `anysearch-ai/anysearch-skill` 可加速并发拿原始链接及公众号/知乎/Reddit 检索）"
         )
 
+    sibling_gpt_review_candidates = [
+        skill_dir.parent / "gpt-review" / "scripts" / "run_gpt_review.mjs",
+        home / ".agents" / "skills" / "gpt-review" / "scripts" / "run_gpt_review.mjs",
+        home / ".claude" / "skills" / "gpt-review" / "scripts" / "run_gpt_review.mjs",
+        home / ".gemini" / "config" / "skills" / "gpt-review" / "scripts" / "run_gpt_review.mjs",
+    ]
+    has_gpt_review = any(p.exists() for p in sibling_gpt_review_candidates)
     sibling_l30 = skill_dir.parent / "last30days" / "scripts" / "last30days.py"
     patent_bin = shutil.which("patent")
     extras = []
+    if has_gpt_review:
+        extras.append("gpt-review(已联动，共享72h网页快照用于方案/代码独立审阅)")
     if sibling_l30.exists():
         extras.append("last30days(已联动)")
     if patent_bin:
         extras.append("patent(已安装)")
     if extras:
-        print(f"[✅ 扩展加分] 可选社区/包源组件              : {', '.join(extras)}")
+        print(f"[✅ 扩展加分] 可选社区/兄弟技能组件          : {', '.join(extras)}")
 
     print("")
     if not py_ok:
