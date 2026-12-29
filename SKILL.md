@@ -1,6 +1,6 @@
 ---
 name: idea-landscape
-version: "1.7.0"
+version: "1.8.0"
 license: MIT
 homepage: https://github.com/a47968207-hash/idea-landscape
 repository: https://github.com/a47968207-hash/idea-landscape
@@ -90,9 +90,25 @@ Whenever the user shares an inspiration or requirement, conduct one thorough, ev
 
 ### Step 2: Pragmatic Multi-Channel Recall & 4-Way Snowballing
 
-**Match Primary Channels to the User's Domain (先按问题属性选主阵地，切忌一律先冲 GitHub)**:
-- **日常消费、办公协作、家校/社群、电商运营或垂直业务需求**：优先走下方的 **Channel A（现成软件自带功能、应用商店/小程序、行业工具官网与帮助中心）**，再按需用代码库找自动化脚本或插件；
-- **软件工具、AI 应用、插件扩展、自动化工作流或技术原型需求**：同时启用 **Channel A + Channel B（`gh_scout.py`）+ Channel C（社区讨论）**。
+#### Step 2.0 正式检索前：需求属性三态分流与前置探词扩方向（严禁拿用户口语词或模型旧记忆直接硬搜）
+
+在发起大规模多通道召回或急着敲定报告章节框架前，必须先识别本次需求的底层属性，并按对应路径完成前置探路扩展：
+
+1. **第一步：识别需求属性（三选一分流，决定找词逻辑与主阵地）**
+   - **路径 A · 新技术与工具探索型**（找开发工具、`AI Agent`、本地推理引擎、编辑器扩展、接口协议或开源技术项目）：赛道半年一换代，头部项目的仓库简介与 `Topics` 标签普遍使用新兴品类术语、底层机制词与新简称，直接搜用户的日常口语词或旧品牌记忆极易漏掉头部新项目。主阵地同时启用 **Channel A + Channel B（`gh_scout.py`）+ Channel C（社区讨论）**。
+   - **路径 B · 日常办公与业务拼装型**（解决群消息跟进、群接龙转配货单、课件整理、表单流转等具体日常事务）：业内通常没有专属学术术语，最优解往往藏在常用软件刚更新的自带功能、上游收集入口替换或两步轻量工具拼装里，硬凑技术词冲进代码库只会搜出无法落地的重型框架。主阵地优先走 **Channel A（现成软件自带功能、官方帮助中心、小程序与应用市场）**，仅在确有自动化脚本缺口时补查代码库。
+   - **路径 A+B · 跨界混合型**（如“iPhone 录音自动写入 Obsidian”：两端是日常成熟软件，中间卡住一步技术转换或同步）：先按路径 B 摸清两端软件自带功能与官方插件市场上限，再仅针对中间卡壳的那一步缺口走路径 A 探专业词检索开源桥接组件。
+
+2. **第二步：按分流路径执行前置探路与多方向扩展（定框架前必跑）**
+   - **路径 A 执行「两步实时探活词 → 绑载体扩方向召回」**：
+     1. **实时网页轻搜探活词（2～3 次宿主 `search_web` 或社区检索，零 GitHub 搜索配额消耗）**：不预设老项目名，直接按任务核心逻辑带当前年份 `YYYY` 发起宽搜，专门提取近半年真实高频出现的**品类专业词**（如 `ADE`、`Agent IDE`）、**底层机制词**（如 `Git Worktree`、`ACP`、`Handoff`）、**现行产品简称或改名**（如某工具个人端已迁入新命令行简称）以及近期持续维护的 `awesome-*` 导航目录。若阅读文档中途发现核心产品已改名，必须立即用新简称回补一次检索。
+     2. **按解决逻辑扩出 3～4 个方向喂入代码库检索（单轮 `gh_scout.py` 严控 `≤4` 组词 = 16 次子请求，稳避 GitHub Search API 每分钟 30 次限流）**：每组检索词固定采用 **`[使用载体词或单边核心工具名] + [探出的解决机制专业词]`**（例如 `codex worktrees`、`coding agents handoff`、`coding agents ACP`）；**严禁把两个品牌全称死绑在同一词组里求交集，也严禁不带机制词仅拿两个产品名裸搜**（防止因头部仓库简介未列全所有支持品牌而漏检，或被“声明同时兼容两平台”的无关通用技能包淹没）。探路或召回中一旦发现近三个月活跃的 `awesome-*` 垂直目录，顺手直读其核心分类清单做交叉查漏。
+   - **路径 B 执行「锁宿主查自带 → 拆上下游动作找拼装」**：
+     1. **先锁常用宿主查自带能力与上游入口替代**：优先检索用户日常所在软件的官方帮助中心、内置模板与近一年更新日志，同时检查“上游直接换用自带收集表或小程序，能否省掉中间复杂的清洗解析步骤”。
+     2. **确需跨软件衔接时按动作流拆词**：不编造生僻概念词，直接按 `上游收集或导出 → 中间格式提取清洗 → 下游写入展示` 拆成 2～3 个日常动作词，分别检索现成小程序、快捷指令或无代码连接器；若路径 A 探路后发现某极新细分诉求在业内尚无统一专业术语，同样立即切换回本动作拆解法。
+
+3. **第三步：收齐候选后再梳理整体逻辑框架（专业词只管找全候选，不管给方案打分）**
+   前置探出的专业词仅作为提高召回覆盖率的检索钥匙；进入报告路线归纳与价值判断时，必须切回用户确认的核心痛点与最低维护成本红线做减法，绝不被检索阶段出现的高复杂度工程概念带偏。
 
 #### Channel A: Built-In Features, Real Workplaces, Clean Page Reading & 4-Way Snowball
 1. **Built-In Features, App Ecosystems & Plugin Marketplaces**: Use the host's web search tool (`search_web` / `WebSearch` / `web_search`) to check the platforms target users actually live in (official feature pages, help centers, changelogs, mini-programs/app stores, plugin marketplaces, and integration directories).
@@ -113,10 +129,10 @@ Whenever the user shares an inspiration or requirement, conduct one thorough, ev
      2. **Track 2 (Search by pure Core Goal in `<current_year>`)**: Drop `M`'s terminology and search directly for how leading products and practitioners solve the **underlying core goal** in `<current_year>` (so if the industry has moved to a cleaner paradigm, you catch it immediately).
 
 #### Channel B: GitHub Multi-Channel Recall (`gh_scout.py`, when open-source/scripts/plugins are relevant)
-If `gh` CLI is installed and authenticated (`gh auth status`), run:
+If `gh` CLI is installed and authenticated (`gh auth status`), pass `3–4` direction-distinct **`[载体词/单边工具名 + 探出的机制专业词]`** queries per call (each query fans out to 4 channels, so `≤4` queries = `≤16` API requests, staying safely under GitHub Search API's 30 req/min rate limit):
 ```bash
 python3 "<SKILL_DIR>/scripts/gh_scout.py" search \
-  "<task_angle_1>" "<mechanism_angle_2>" "<adjacent_angle_3>" --per-query 10 --audit-top 12
+  "<carrier_plus_mechanism_1>" "<carrier_plus_mechanism_2>" "<carrier_plus_mechanism_3>" "<carrier_plus_mechanism_4>" --per-query 8 --audit-top 12
 ```
 *(If `gh` CLI is not installed or not logged in on the user's machine, fall back to web search on `site:github.com` and note the channel status transparently in Section 4.)*
 - **Check Both Audited & Unaudited Pools**: Scan `其余已召回候选` descriptions so low-star repos with distinct approaches are never missed; run `python3 "<SKILL_DIR>/scripts/gh_scout.py" audit <repo>` on promising ones.

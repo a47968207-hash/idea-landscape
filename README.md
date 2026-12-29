@@ -58,7 +58,8 @@ python3 scripts/render_html_report.py --pair "$example/pm-brief.md" "$example/fu
 ```mermaid
 flowchart TD
     A["确认问题、限制和复核方式"] --> B["查找已有报告中的相关章节"]
-    B --> C["检索产品文档、开源仓库和使用反馈"]
+    B --> B2["识别需求类型：新技术先探行业活词扩方向，日常事务先查自带功能与动作拆解"]
+    B2 --> C["检索产品文档、开源仓库和使用反馈"]
     C --> D["比较功能、费用和权限，形成初稿"]
     D --> E["核对来源和适用条件"]
     A -.-> F["可选的 Codex 独立检索"]

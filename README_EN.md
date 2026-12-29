@@ -58,7 +58,8 @@ Once a study turns into an implementation spec, PRD or code change, [gpt-review]
 ```mermaid
 flowchart TD
     A["Confirm the goal, constraints and review mode"] --> B["Find relevant sections of existing reports"]
-    B --> C["Search product docs, repositories and user feedback"]
+    B --> B2["Classify the task: probe current domain terms for tech tools, or check built-ins and split steps for everyday workflows"]
+    B2 --> C["Search product docs, repositories and user feedback"]
     C --> D["Draft a comparison of features, costs and access"]
     D --> E["Verify sources and conditions"]
     A -.-> F["Optional independent search with Codex"]
