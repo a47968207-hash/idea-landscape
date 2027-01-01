@@ -40,6 +40,15 @@ The assistant asks you to confirm the goal and constraints and choose whether to
 
 The chat study took about 15.8 minutes for the draft, 14 minutes for independent research and review and 7.5 minutes for source checks and revisions, about 37.3 minutes in total. Timing depends on the question. Verify current pricing and permissions with your own account before buying.
 
+## How it compares with other research tools
+
+| Existing option | When to use it instead | Why idea-landscape exists |
+| --- | --- | --- |
+| **[last30days-skill](https://github.com/mvanhorn/last30days-skill)** | **Real-time social buzz & sentiment**: pulls recent Reddit, X, YouTube, HN, and Polymarket discussions ranked by engagement | Focused on **build-vs-buy product feasibility**: audits native switches in software you already own, SaaS enterprise paywalls, tenant admin approval gates, and session expiry blockers |
+| **ChatGPT / Gemini / Claude Deep Research** | **Broad domain overviews & literature digests** with zero local setup | Counters builder bias by unbundling core goals from outdated buzzwords, checking GitHub repo archival/staleness via API, and prescribing a **10-minute minimal `PoC` falsification test** before coding |
+| **[gpt-researcher](https://github.com/assafelovic/gpt-researcher) / [deer-flow](https://github.com/bytedance/deer-flow)** | **Self-hosted multi-agent research web services** | **Python 3.8+ stdlib core with zero `pip` dependencies**: drops straight into `.claude/skills/` or `.codex/skills/` and searches prior local Markdown reports offline |
+| **[Superpowers](https://github.com/obra/superpowers)** | **Disciplined software implementation** once you have decided to write code | Acts as the **upstream pre-code brake** so you do not spend two weeks building glue code that an existing toggle solves or enterprise permissions block |
+
 ## Questions to try
 
 | Task | Example prompt |

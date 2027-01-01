@@ -40,6 +40,17 @@ python3 scripts/render_html_report.py --pair "$example/pm-brief.md" "$example/fu
 
 工作群案例中，初稿约用 15.8 分钟，独立检索与复核约用 14 分钟，核对来源和整理报告约用 7.5 分钟，合计约 37.3 分钟。不同问题耗时会有差异。产品价格和权限也会变，采购前请用自己的账号核实。
 
+## 与现有热门调研方案的定位差异（什么时候直接用别家工具？）
+
+如果你需要做实时社媒舆情追踪或宏观科普综述，下面左列的工具更合适；`idea-landscape` 专门解决编码智能体时代“写原型太快导致盲目造轮子”的**立项前可行性排雷**：
+
+| 现有代表方案 | 它的优势场景（建议直接用它） | `idea-landscape` 专注补齐的差异化场景 |
+| --- | --- | --- |
+| **[last30days-skill](https://github.com/mvanhorn/last30days-skill)** | **查近 30 天社区热点与实时舆情**：并发拉取 Reddit、X、YouTube、Polymarket 按真实互动热度聚合观点 | 聚焦**自研还是采购决策**，重点核查手头现成软件刚更新的自带功能开关、企业版付费墙、租户管理员权限审批与会话过期等落地硬门槛 |
+| **ChatGPT / Gemini / Claude 官方 Deep Research** | **宏观行业科普与长篇知识综述**：零安装直接生成万字调研综述 | 克服通用对话顺着用户话头鼓励开工的倾向，强制剥离过时技术热词、核查开源仓库归档停更状态，并给出写代码前 **10 分钟最小 `PoC` 证伪动作** |
+| **[gpt-researcher](https://github.com/assafelovic/gpt-researcher) / [deer-flow](https://github.com/bytedance/deer-flow)** | **企业部署独立调研服务端**：带完整 Web 前端与多套外部搜索接口编排 | 核心脚本仅用 **Python 3.8+ 标准库、零第三方 `pip` 依赖**，放入 `Claude Code / Codex / Cursor` 的 `skills/` 目录即装即用，并支持离线检索复用历史旧报告 |
+| **[Superpowers](https://github.com/obra/superpowers)** | **确定要写代码后的工程实现**：从规格拆解、测试驱动开发到代码落地的完整开发规范 | 放在写第一行代码之前充当**前置立项刹车**，帮你先花十来分钟判断“这件事到底值不值得自己写代码维护” |
+
 ## 日常提问速查
 
 | 想做什么 | 可以这样问 |
@@ -49,9 +60,13 @@ python3 scripts/render_html_report.py --pair "$example/pm-brief.md" "$example/fu
 | 复用旧报告 | 参考我提供的设备调研，检查哪些建议还适用，只补查会改变选择的更新。 |
 | 设计一次小范围试用 | 已有 200 条中文录音，只能在 Mac 本地转写。怎样先试三条，确认重复导入不会覆盖批注？ |
 
-录音案例沿用了[随身录音设备调研](https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-pm-brief.md)。[Voice Memory](https://github.com/a47968207-hash/voice-memory) 提供合成语音演示和试用步骤。两个项目由同一作者维护，报告也比较了手机自带功能和其他工具。
+## 三步产品决策与知识沉淀闭环
 
-调研结束、准备将技术方案、对外说明或代码改动定稿前，可以用 [gpt-review](https://github.com/a47968207-hash/gpt-review) 让独立模型按三分法核对事实，并在断网隔离环境中测试陌生读者单看文档能否读懂。本机同时安装两个技能时，`gpt-review` 会自动复用 `clean_fetch.py` 留存的 72 小时网页原文快照。
+这三个由同一作者维护的开源项目，串起了日常做 AI 产品的三步防返工工作流：
+
+1. **动手前先排雷 · `idea-landscape`**：写第一行代码前先查现成软件自带功能、付费墙、企业权限与开源维护状态，决定直接用、采购还是自研。
+2. **定稿前独立挑刺 · [gpt-review](https://github.com/a47968207-hash/gpt-review)**：准备将技术方案、PRD、汇报或代码改动定稿前，让独立模型按三分法核对事实，并在断网无历史隔离环境中测试陌生读者单看文档能否读懂；本机同时安装两个技能时，`gpt-review` 会自动复用 `clean_fetch.py` 留存的 72 小时网页原文快照。
+3. **日常思考与讨论沉淀 · [voice-memory](https://github.com/a47968207-hash/voice-memory)**：案例四沿用了[随身录音设备调研](https://github.com/a47968207-hash/voice-memory/blob/main/docs/wearable-recorder-vs-phone-memory-pm-brief.md)，并最终落地为运行在 Apple Silicon Mac 上的离线双端语音记忆库，把线下讨论与初次思考推导过程留存进 Obsidian。
 
 ## 调研过程和工具
 
